@@ -503,22 +503,22 @@ def group_playback(exe: Path):
               f"values={sorted(only(pre[0]))[:4]}")
 
         check("play 2-frame file -> 0", emu.switch_to(c, str(two)) == 0)
-        ok, s, n = emu.wait_sensors(lambda s: only(s) in ({111}, {222}), max_frames=120)
+        ok, s, n = emu.wait_sensors(lambda s: only(s) in ({111}, {222}), max_frames=None, timeout=10.0, stride=25)
         check("2-frame file values appear", ok,
               f"after {n} frames values={sorted(only(s))[:4] if s else None}")
 
         check("play short file -> 0", emu.switch_to(c, str(shortf)) == 0)
-        ok, s, n = emu.wait_sensors(lambda s: s.count(333) == 100, max_frames=120)
+        ok, s, n = emu.wait_sensors(lambda s: s.count(333) == 100, max_frames=None, timeout=10.0, stride=25)
         check("short file zero-padded to 4096 words",
               ok and s.count(0) == SENSORS - 100,
               f"after {n} frames 333x{s.count(333) if s else '?'} 0x{s.count(0) if s else '?'}")
 
         check("play empty file -> 0", emu.switch_to(c, str(emptyf)) == 0)
-        ok, s, n = emu.wait_sensors(lambda s: only(s) == {0}, max_frames=120)
+        ok, s, n = emu.wait_sensors(lambda s: only(s) == {0}, max_frames=None, timeout=10.0, stride=25)
         check("empty file -> one all-zero frame", ok, f"after {n} frames")
 
         check("play odd-length file -> 0", emu.switch_to(c, str(oddf)) == 0)
-        ok, s, n = emu.wait_sensors(lambda s: s.count(444) == 10, max_frames=120)
+        ok, s, n = emu.wait_sensors(lambda s: s.count(444) == 10, max_frames=None, timeout=10.0, stride=25)
         check("odd trailing byte tolerated", ok and emu.alive(),
               f"after {n} frames 444x{s.count(444) if s else '?'}")
 
@@ -620,8 +620,12 @@ def frame_consts(f) -> tuple[list[int], bool]:
     neither all-zeros nor all-ones."""
     vals, uniform = [], True
     for ch in range(4):
-        lw = dx.leg_words(f.words, ch, f.phases[ch])
-        if set(lw) - {0x0000, 0xFFFF}:
+        # Every group must carry the same constant, so group rotation is
+        # irrelevant here. Check ALL planes and ALL groups using C-level
+        # slicing/equality rather than reconstructing 4096 individual words.
+        lw = f.words[3 + ch:3 + 4096:4]
+        planes = lw[:16]
+        if set(planes) - {0x0000, 0xFFFF} or lw != planes * 64:
             uniform = False
         v = 0
         for k in range(16):
@@ -653,17 +657,25 @@ def group_boundary(exe: Path):
         c = emu.oob()
 
         check("play constant A -> 0", emu.switch_to(c, str(a)) == 0)
-        ok, _, _ = emu.wait_sensors(lambda s: only(s) == {111}, max_frames=120)
+        ok, _, _ = emu.wait_sensors(lambda s: only(s) == {111}, max_frames=None, timeout=10.0, stride=25)
         check("constant A playing", ok)
 
-        def cross(to_path: str, want: int, budget: int = 900):
+        def cross(to_path: str, want: int, timeout: float = 15.0):
             """Request a switch WITHOUT stopping the stream and inspect every
             frame until the new constant appears.  Returns
             (seen, n_torn, n_checked, first_torn)."""
-            c.request(to_path)
+            # The background reader can queue more than 900 pre-switch frames.
+            # Bound elapsed time, not queue depth; inspect every intervening
+            # frame so a mid-frame switch cannot be hidden by draining/skipping.
+            queued = emu.pipe.q.qsize()
+            rc = c.request(to_path)
+            if rc != 0:
+                raise RuntimeError(f"source switch rejected: {rc}")
+            print(f"  switch to {want}: {queued} messages queued", flush=True)
             torn, checked, first = 0, 0, None
-            for _ in range(budget):
-                p = emu.pipe.next_frame(3.0)
+            deadline = time.monotonic() + timeout
+            while (remaining := deadline - time.monotonic()) > 0:
+                p = emu.pipe.next_frame(min(3.0, remaining))
                 if p is None:
                     break
                 f = dx.Frame.parse(p)

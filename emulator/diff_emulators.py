@@ -387,10 +387,10 @@ class Host:
 # =============================================================================
 def crc32_ieee_bigendian_words(words: list[int]) -> int:
     # CRC-32/IEEE 802.3 over words[0..4102], each word fed high byte first.
-    b = bytearray()
-    for w in words:
-        b += bytes(((w >> 8) & 0xFF, w & 0xFF))
-    return zlib.crc32(bytes(b)) & 0xFFFFFFFF
+    # Pack in C rather than allocating two Python bytes per word. The OOB
+    # boundary checker must inspect every frame without accumulating seconds
+    # of telemetry in its reader queue.
+    return zlib.crc32(struct.pack(f">{len(words)}H", *words)) & 0xFFFFFFFF
 
 
 @dataclass
