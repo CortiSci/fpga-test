@@ -23,3 +23,21 @@ under the requested output directory. Never count skipped targets as passes.
 
 No simulator establishes pin electrical timing, physical fault response or
 clinical safety. Routed timing and identified-image hardware tests are separate.
+
+## Startup alignment
+
+`tail_startup_alignment` runs the production capture, serializer, command decoder
+and consolidator reader with independent 2.56 MHz ASIC and 50 MHz SPI clocks.
+It checks every payload word and sweep identity, plus parity/header integrity,
+across twelve starts. SPI stops during a partial bank; ASIC acquisition keeps
+running. Restart phases include the two-clock frame pulse and mid-sweep phases.
+The first startup uses the previously reported failing phase. A bounded timeout
+prevents missing output from passing. The scoreboard also rejects a one-word
+source/frame shift at the first returned word (fault-injection sanity check).
+
+The buffered implementation passes without an RTL correction: frame and data
+are captured together on RO_CLK, reset release is synchronized, and a restart
+sends the epoch-reset command before admitting another complete bank. This test
+does not establish hardware correctness or close the unidentified-image zero
+payload investigation. Verification output: `out/startup-alignment-suite.json`
+in the design checkout; 56/56 RTL targets, 267,572 assertions, mixed backend.
