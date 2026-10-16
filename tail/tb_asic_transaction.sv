@@ -19,7 +19,7 @@ module tb_asic_transaction;
     always @(negedge cs[0] or negedge cs[1]) begin edges=0;captured=0;last_rise=0;end
     always @(posedge aclk) begin
         check(cs== (expected_cs ? 2'b01:2'b10),"one correct ASIC selected");
-        if(edges>0) check(($realtime-last_rise)>1562 && ($realtime-last_rise)<1563,"640kHz clock independent of host");
+        if(edges>0) check(($realtime-last_rise)>1269 && ($realtime-last_rise)<1270,"ASIC clock near 800kHz independent of host");
         last_rise=$realtime; captured={captured[22:0],am}; edges++;
     end
     always @(cs) if(rst && cs==3 && edges>0) begin
@@ -55,6 +55,19 @@ module tb_asic_transaction;
         read(1,stat);check(stat==reply[23:16],"readback MSB");
         read(2,stat);check(stat==reply[15:8],"readback middle byte");
         read(3,stat);check(stat==reply[7:0],"readback LSB");
+        // Exercise the actual global word and all 68 pixel-chain pushes used
+        // by bringup, including switching ACED -> pixels-off -> normal data.
+        expected=24'ha04e10;submit(0,expected);
+        #32000;read(0,stat);check(stat==2,"global write completes");
+        for(integer mode=0;mode<3;mode++) begin
+            expected_cs=1;
+            expected=mode==0 ? 24'hc51102 : mode==1 ? 24'hc51101 : 24'hc51103;
+            for(integer row=0;row<68;row++) begin
+                submit(1,expected);#32000;read(0,stat);
+                check(stat==2,"pixel-chain push completes");
+            end
+        end
+        transactions=1;
         expected_cs=1;expected=24'h123456;submit(1,expected);
         submit(0,24'hffffff);read(0,stat);check(stat[2:0]==5,"busy request rejected without overwrite");
         #39000;read(0,stat);check(stat==6 && transactions==2,"original request still completes");
@@ -74,5 +87,5 @@ module tb_asic_transaction;
         #40000;check(transactions==3,"reset does not replay abandoned transaction");
         $display("RESULTS: %0d passed, 0 failed",passes);$display("STATUS: PASS");$finish;
     end
-    initial begin #1000000;$fatal(1,"timeout");end
+    initial begin #12000000;$fatal(1,"timeout");end
 endmodule
