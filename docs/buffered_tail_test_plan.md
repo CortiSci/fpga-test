@@ -37,7 +37,22 @@ source/frame shift at the first returned word (fault-injection sanity check).
 
 The buffered implementation passes without an RTL correction: frame and data
 are captured together on RO_CLK, reset release is synchronized, and a restart
-sends the epoch-reset command before admitting another complete bank. This test
-does not establish hardware correctness or close the unidentified-image zero
-payload investigation. Verification output: `out/startup-alignment-suite.json`
-in the design checkout; 56/56 RTL targets, 267,572 assertions, mixed backend.
+sends the epoch-reset command before admitting another complete bank. This RTL test
+does not cover synthesis transformations; the separate netlist gate below
+checks those. Neither simulation establishes physical hardware correctness.
+
+## Synthesized memory readout
+
+`tail_bank_readout` drives public tail pins and checks six full sweeps each of
+BIST counter data, ACED bit planes and 8000 bit planes. Every bank is read twice,
+with exact payload and parity checks. The ordinary suite runs this on RTL.
+The tail image build runs the identical bench on LSE's `tail_prim.v`, using the
+installed MachXO2 primitive library, before exporting programming files.
+
+The synthesized circuit reproduced the hardware zero-bank fault: sweep 2,
+word 1 returned 0000 instead of the incrementing counter. LSE had deep-merged
+two banks and tied the merged RAM's read enable to its upper address bit.
+Reading all banks concurrently and selecting the registered result prevents
+that invalid merge. RTL-only simulation could not expose this transformation.
+The fixed netlist passes all 36,882 checks. This is functional netlist testing,
+not a substitute for routed timing checks or retesting the flashed board.

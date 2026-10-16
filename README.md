@@ -14,7 +14,7 @@ python tools/ci/run_suite.py --suite rtl --jobs 4 --fail-on-any-failure
 python tools/ci/run_suite.py --suite rtl --simulator mixed --jobs 8 --fail-on-any-failure
 ```
 
-There are 55 RTL targets and nine separate host targets. The default full suite
+There are 57 RTL targets and nine separate host targets. The default full suite
 includes both. Host tests require rebuilt emulators; missing executables are
 reported as skips. The quick profile is a subset for development.
 
@@ -31,3 +31,8 @@ Questa GUI launchers under `consolidator/scripts/` select the same registry.
 The runner resolves RTL against `IONM_DUT_ROOT` and tests against
 `IONM_TEST_ROOT`; defaults are the parent checkout and this submodule.
 Git revisions are the source of earlier designs when reproducing a regression.
+
+The tail image build additionally runs `tools/ci/check_tail_netlist.py` from the
+parent repository, using Diamond's MachXO2 primitive models. This is an image
+export gate, separate from the portable RTL/host suite. It requires Diamond and
+Icarus; missing tools or a failed synthesized-memory check block export.
