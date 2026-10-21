@@ -21,7 +21,8 @@ def main():
     args = parser.parse_args()
     passed = failed = 0
     with tempfile.TemporaryDirectory(prefix='ionm-session-') as tmp:
-        for case in ('half-open', 'partial-command', 'unread-data', 'reconnect'):
+        for case in ('half-open', 'partial-command', 'unread-data', 'reconnect',
+                     'command-latency'):
             base = 'IONM_SESSION_' + uuid.uuid4().hex
             client = dx.PipeClient(base)
             proc = subprocess.Popen([str(args.exe.resolve()), '-pipe', base,
@@ -64,6 +65,16 @@ def main():
                     client = dx.PipeClient(base)
                     client.connect()
                     assert client.read_reg(6, 2, []) == 2, 'wrong firmware response'
+                    if case == 'command-latency':
+                        # Sequential requests reproduce ASIC configuration's
+                        # request/reply pattern. A missing armed pipe read used
+                        # to add a timer tick to every command on Windows.
+                        started = time.perf_counter()
+                        for _ in range(4000):
+                            assert client.read_reg(6, 2, []) == 2, 'wrong firmware response'
+                        elapsed = time.perf_counter() - started
+                        print(f'4000 command round trips: {elapsed:.3f}s', flush=True)
+                        assert elapsed < 3, f'command path timer throttled: {elapsed:.3f}s >= 3s'
                     # Paired disconnect; verify no previous response crosses
                     # into the next session.
                     client.close()
