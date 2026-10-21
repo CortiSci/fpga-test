@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Suite host target `emulator_integration`: the SW emulator's integration test.
+"""Windows emulator integration and error-recovery suite wrapper.
 
 Runs `ionm_test.exe` (Software Emulator/test_app/src/ionm_test.cpp — the 72-check
 bring-up + streaming + BIST + watchdog sequence through the FTD3XX shim against
-ionm_emulator.exe) from its own build directory, where it finds the emulator and
-the shim DLL and writes its sample/received files, and re-emits its verdict in
+ionm_emulator.exe) in a private temporary directory. The executable locates
+the emulator and shim beside itself. With --errors, run ionm_test_errors.exe.
+Re-emit the verdict in
 the suite's result contract (`RESULTS: N passed, M failed` / `STATUS: PASS|FAIL`).
 
 Windows only: the FTD3XX shim and the test app are not built elsewhere; the
@@ -15,6 +16,7 @@ in the shim is now retained across stop/start; a retry must not conceal regressi
 
     python fpga-test/emulator/run_ionm_test.py            # default: --emulator=sw
     python fpga-test/emulator/run_ionm_test.py --emulator=rtl
+    python fpga-test/emulator/run_ionm_test.py --errors
 """
 from __future__ import annotations
 
@@ -59,7 +61,14 @@ def run_once(args: list[str], timeout: float) -> tuple[int, int, int, list[str],
 
 
 def main() -> int:
-    args = [a for a in sys.argv[1:] if a.startswith("--")]
+    # Native test output includes symbols unavailable in Windows' redirected
+    # console code page. Preserve the verdict even on a non-UTF-8 console.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+    global EXE
+    if "--errors" in sys.argv:
+        EXE = RELEASE / "ionm_test_errors.exe"
+    args = [a for a in sys.argv[1:] if a.startswith("--") and a != "--errors"]
     if sys.platform != "win32":
         print(f"SKIP: ionm_test is Windows-only (this is {sys.platform})")
         print("RESULTS: 0 passed, 0 failed"); print("STATUS: SKIP")
