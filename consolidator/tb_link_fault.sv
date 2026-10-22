@@ -1,14 +1,14 @@
 `timescale 1ns/1ps
 // Public-wire fault cases for the complete-bank pull receiver.
 module tb_link_fault;
-    reg clk=0,rst_n=0,miso=0,run=0;
+    reg clk=0,rst_n=0,miso=0,run=0,cfg_hold=0,resync=0,frame_done=0;
     always #10 clk=~clk;
-    wire valid,error,anchored;
+    wire valid,error,anchored,gap;
     wire [15:0] data;
     integer words=0,errors=0,passes=0;
     spi_ch_pull dut(.sclk(clk),.rst_n(rst_n),.miso_in(miso),.run(run),
-      .cfg_hold(1'b0),.resync_req(1'b0),.frame_done(1'b0),.fifo_count(5'b0),
-      .word_data(data),.word_valid(valid),.par_err_flag(error),.phase_known(anchored));
+      .cfg_hold(cfg_hold),.resync_req(resync),.frame_done(frame_done),.fifo_count(5'b0),
+      .word_data(data),.word_valid(valid),.par_err_flag(error),.phase_known(anchored),.source_gap(gap));
     always @(posedge clk) if(rst_n) begin
         if(valid) words<=words+1;
         if(error) errors<=errors+1;
@@ -18,7 +18,7 @@ module tb_link_fault;
         passes++;
     endtask
     task reset_link;
-        @(negedge clk);rst_n=0;run=0;miso=0;
+        @(negedge clk);rst_n=0;run=0;miso=0;cfg_hold=0;resync=0;frame_done=0;
         repeat(3)@(negedge clk);
         words=0;errors=0;rst_n=1;run=1;
         repeat(40)@(negedge clk);
@@ -35,6 +35,26 @@ module tb_link_fault;
         check(anchored && (!first || (words==0 && errors==0)),"checked header anchors without leaking as payload");
     endtask
     initial begin
+        reset_link;anchor;
+        check(!gap,"first bank has no invented gap");
+        // A configuration command re-anchors the tail and resets its sequence
+        // epoch, but the running ASIC/BIST source continues. The new header's
+        // sequence bit is zero, even though real samples were skipped.
+        send_word(16'h0400,^16'h0400);
+        @(negedge clk);cfg_hold=1;
+        repeat(8)@(negedge clk);cfg_hold=0;
+        repeat(40)@(negedge clk);anchor(0);
+        check(gap,"configuration interruption must announce lost continuity");
+        send_word(16'h1000,^16'h1000);
+        check(gap,"gap remains associated with recovered bank");
+        @(negedge clk);frame_done=1;
+        @(negedge clk);frame_done=0;
+        repeat(40)@(negedge clk);anchor(0);
+        check(!gap,"next uninterrupted bank clears recovery gap");
+        @(negedge clk);resync=1;
+        @(negedge clk);resync=0;
+        repeat(40)@(negedge clk);anchor(0);
+        check(gap,"explicit re-anchor announces lost continuity");
         reset_link;anchor;
         for(integer i=0;i<32;i++) send_word(16'ha5c3 ^ i[15:0],^(16'ha5c3 ^ i[15:0]));
         check(words==32 && errors==0,"healthy parity delivers all words");

@@ -3,6 +3,7 @@
 // source overrun, and an injected parity bit error. No payload DUT overrides.
 module tb_pull_link;
     reg clk=0, roclk=0, rst_n=0, run=0, consume=1, inject=0, ss_glitch=0;
+    reg cfg_hold=0, expect_recovery_gap=0;
     always #10 clk=~clk;
     always #195.3125 roclk=~roclk;
     wire tailclk, mosi, ss, tailmosi, tailss, pre, miso;
@@ -39,7 +40,7 @@ module tb_pull_link;
     reg done=0;
     wire [15:0] word;
     wire valid,raw,err,gap,anchored,flush,unused_clk,unused_miso;
-    spi_ch_pull reader(clk,rst_n,miso,run,1'b0,1'b0,done,count,
+    spi_ch_pull reader(clk,rst_n,miso,run,cfg_hold,1'b0,done,count,
         unused_clk,mosi,ss,word,valid,raw,err,gap,anchored,flush,unused_miso);
     integer received=0, completed=0, errors=0, gaps=0, passes=0;
     integer bank_id=0, next_count;
@@ -54,7 +55,13 @@ module tb_pull_link;
             next_count=count;
             if(consume && count!=0) next_count--;
             if(valid) begin
-                if(received==0) bank_id=word[15:10];
+                if(received==0) begin
+                    bank_id=word[15:10];
+                    if(expect_recovery_gap) begin
+                        if(!gap) $fatal(1,"configuration reset lost source continuity without a gap flag");
+                        expect_recovery_gap=0; passes++;
+                    end
+                end
                 if(word[9:0]!==received[9:0] || word[15:10]!==bank_id[5:0])
                     $fatal(1,"mixed/repeated/rotated bank: pos %0d data %h",received,word);
                 received++; next_count++; passes++;
@@ -84,8 +91,13 @@ module tb_pull_link;
         wait(received==100); inject=1;
         wait(injected); wait(errors!=0);
         wait(completed==9);
+        wait(received==100); @(posedge clk); cfg_hold=1;
+        repeat(100) @(posedge clk);
+        @(negedge clk); cfg_hold=0; expect_recovery_gap=1;
+        wait(completed==10);
+        if(expect_recovery_gap) $fatal(1,"configuration recovery was not exercised");
         rate_start=$time;
-        wait(completed==19);
+        wait(completed==20);
         if($time-rate_start < 3_999_000 || $time-rate_start > 4_001_000)
             $fatal(1,"steady-state throughput is not 2500 sweeps/s: ten sweeps took %0t",$time-rate_start);
         $display("RESULTS: %0d passed, 0 failed",passes+4);
