@@ -345,6 +345,8 @@ class Host:
         self.p.write_reg(REG_SPI_ENABLE_MASK, 0x000F, self.t, self.stray)
         for ch in range(4):
             info["ping"].append(self.tail_ping(ch))
+            if self.spi_xact(ch, 3, [8, 0, 0], True)[2] & 1:
+                self.spi_xact(ch, 2, [9, 0xa5], False)
             self.spi_xact(ch, 2, [TAIL_CTRL, CTRL_RUN], False)
             self.spi_xact(ch, 2, [TAIL_TELEM_EN, telem_mode], False)
         self.p.write_reg(REG_ACQ_ALL_RUN, 0x000F, self.t, self.stray)
@@ -829,6 +831,8 @@ LEGS = {"normal": 1, "imp_even": 2, "imp_odd": 3, "inject": 0}   # inject: modes
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--release-dir", default=str(RELEASE), help="dir holding ionm_emulator + ionm_emu_rtl (.exe on Windows)")
+    ap.add_argument("--sw-exe", help="software backend executable (including the Pi native backend)")
+    ap.add_argument("--rtl-exe", help="RTL backend executable")
     ap.add_argument("--frames", type=int, default=6, help="frames to capture per emulator per leg")
     ap.add_argument("--legs", default=",".join(LEGS), help="comma list of: " + ", ".join(LEGS))
     ap.add_argument("--sw-only", action="store_true"); ap.add_argument("--rtl-only", action="store_true")
@@ -845,6 +849,10 @@ def main() -> int:
 
     rel = Path(a.release_dir).resolve()
     sw_exe, rtl_exe = rel / f"ionm_emulator{EXE}", rel / f"ionm_emu_rtl{EXE}"
+    if a.sw_exe:
+        sw_exe = Path(a.sw_exe).resolve()
+    if a.rtl_exe:
+        rtl_exe = Path(a.rtl_exe).resolve()
     import tempfile
     data_dir = Path(tempfile.mkdtemp(prefix="ionm_diff_"))
     dat, imp = data_dir / "pattern.dat", data_dir / "imp.dat"

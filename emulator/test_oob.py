@@ -191,7 +191,9 @@ class Emu:
         self.host.stop()
         self.host.drain(0.4)
         rc = oobc.request(path)
-        self.pipe.write_reg(dx.REG_ACQ_ALL_RUN, 0x000F, 5.0, [])
+        # The 400 ms drain exceeds the independent tail watchdog deadline.
+        # Restart through fault-clear/control/telemetry, as a real CPM host must.
+        self.host.bringup_and_run(1)
         return rc
 
     def wait_sensors(self, pred, max_frames: int | None = 400, timeout: float = 25.0, stride: int = 1):

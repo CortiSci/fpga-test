@@ -6,11 +6,10 @@
 // production Consolidator FPGA sim directory — no duplication.
 `timescale 1ns/1ps
 
-import checker_pkg::*;
-import usb_cmd_pkg::*;
-import spi_tasks_pkg::*;
-
 module tb_top;
+    import checker_pkg::*;
+    import usb_cmd_pkg::*;
+    import spi_tasks_pkg::*;
 
     // =========================================================================
     // Clock & reset
