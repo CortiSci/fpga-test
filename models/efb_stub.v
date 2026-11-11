@@ -147,14 +147,29 @@ module EFB #(
             WBDATO3, WBDATO2, WBDATO1, WBDATO0} = wbdato_r;
 
     // -------------------------------------------------------------------------
-    // TRACEID register file — 64-bit trace ID provided via `define.
-    // Lattice SYSCONFIG addresses 0x58–0x5B (byte reads, LSB first).
-    // -------------------------------------------------------------------------
+    // Flash interface per FPGA-TN-02163, tables 16.1-16.5 and 19.3.
+    // Test knobs are deliberately independent of the DUT sequencer.
     `ifndef EFB_TRACEID
     `define EFB_TRACEID 64'hDEAD_BEEF_CAFE_F00D
     `endif
 
     localparam [63:0] TRACE_ID = `EFB_TRACEID;
+
+    reg ack_block = 0;
+    reg tx_block = 0;
+    reg rx_block = 0;
+    reg arbitration_lost = 0;
+    reg [7:0] ufm [0:31];
+    integer init_byte;
+    initial for (init_byte=0; init_byte<32; init_byte=init_byte+1)
+        ufm[init_byte] = 8'hff; // unprovisioned device, never a valid token
+    reg selected, enabled;
+    reg [7:0] opcode;
+    integer tx_count, rx_count;
+    reg [23:0] operands;
+    integer protocol_errors = 0;
+    integer disabled_count = 0;
+    integer bypass_count = 0;
 
     // -------------------------------------------------------------------------
     // I2C master registers (spi_clk / WBCLKI domain)
@@ -193,12 +208,40 @@ module EFB #(
             wbdato_r <= 8'h00;
             WBACKO   <= 1'b0;
             i2c_txdr <= 8'h00;
+            selected <= 0; enabled <= 0; opcode <= 0;
+            tx_count <= 0; rx_count <= 0; operands <= 0;
         end else begin
-            WBACKO <= WBCYCI & WBSTBI & ~WBACKO;
-            if (WBCYCI & WBSTBI & ~WBACKO) begin
+            WBACKO <= WBCYCI & WBSTBI & ~WBACKO & ~ack_block;
+            if (WBCYCI & WBSTBI & ~WBACKO & ~ack_block) begin
                 if (WBWEI) begin
                     // Write transaction
                     case (wbadri_bus)
+                        8'h70: begin
+                            if (wbdati_bus & 8'h3f) protocol_errors = protocol_errors+1;
+                            selected <= wbdati_bus[7];
+                            if (wbdati_bus[7]) begin
+                                tx_count <= 0; rx_count <= 0; operands <= 0;
+                            end else if (selected) begin
+                                case(opcode)
+                                    8'h19: if(tx_count!=4 || rx_count!=8 || operands!=0) protocol_errors=protocol_errors+1;
+                                    8'h74: begin
+                                        if(tx_count!=4 || operands!=24'h080000) protocol_errors=protocol_errors+1;
+                                        enabled<=1;
+                                    end
+                                    8'h47: if(!enabled || tx_count!=4 || operands!=0) protocol_errors=protocol_errors+1;
+                                    8'hca: if(!enabled || tx_count!=4 || operands!=24'h100003 || rx_count!=48) protocol_errors=protocol_errors+1;
+                                    8'h26: begin enabled<=0; disabled_count=disabled_count+1; end
+                                    8'hff: bypass_count=bypass_count+1;
+                                    default: protocol_errors=protocol_errors+1;
+                                endcase
+                            end
+                        end
+                        8'h71: begin
+                            if (!selected || tx_block) protocol_errors=protocol_errors+1;
+                            if(tx_count==0) opcode<=wbdati_bus;
+                            else operands<={operands[15:0],wbdati_bus};
+                            tx_count<=tx_count+1;
+                        end
                         WB_I2C_TXDR: i2c_txdr <= wbdati_bus;
                         WB_I2C_CR: begin
                             // Latch CR value immediately (blocking) then fire event
@@ -211,11 +254,17 @@ module EFB #(
                     case (wbadri_bus)
                         WB_I2C_SR:   wbdato_r <= {6'h0, i2c_tip, 1'b0};  // TIP at bit[1] per EFB TN1204
                         WB_I2C_RXDR: wbdato_r <= i2c_rxdr;
-                        8'h58: wbdato_r <= TRACE_ID[ 7: 0];  // LSB
-                        8'h59: wbdato_r <= TRACE_ID[15: 8];
-                        8'h5A: wbdato_r <= TRACE_ID[23:16];
-                        8'h5B: wbdato_r <= TRACE_ID[31:24];  // MSB of 32-bit ESN
-                        8'h70: wbdato_r <= 8'h00;
+                        8'h72: wbdato_r <= {selected & ~arbitration_lost,1'b0,~tx_block,tx_block,rx_block,3'b0};
+                        8'h73: begin
+                            if(!selected || rx_block) protocol_errors=protocol_errors+1;
+                            if(opcode==8'h19 && tx_count==4 && rx_count<8)
+                                wbdato_r<=TRACE_ID[63-rx_count*8 -: 8];
+                            else if(opcode==8'hca && tx_count==4 && enabled && rx_count<48)
+                                wbdato_r <= rx_count<16 ? 8'ha5 : ufm[rx_count-16];
+                            else begin wbdato_r<=0; protocol_errors=protocol_errors+1; end
+                            rx_count<=rx_count+1;
+                        end
+                        8'h70: wbdato_r <= {selected,7'b0};
                         default: wbdato_r <= 8'h00;
                     endcase
                 end
