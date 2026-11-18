@@ -20,12 +20,19 @@ def main():
         try:
             assert pipe.wait_for_pipe(10),"emulator failed to start"
             pipe.connect()
-            for address,value in [(0x22,1),(0x23,0x0240),(0x24,0xdead),(0x25,0xbeef)]:
-                assert pipe.read_reg(address,5,[])==value,(address,value)
-                passed+=1
-            for address in range(0x80,0xa0):
-                pipe.write_reg(address,0,5,[])
-                assert pipe.read_reg(address,5,[])==0xffff,"signature must remain unprovisioned and read-only"
+            for block,count in [(201,8),(200,64)]:
+                pipe.write_reg(0x61,block,5,[])
+                for address,value in [(0x62,1),(0x63,block),(0x64,count)]:
+                    assert pipe.read_reg(address,5,[])==value,(address,value)
+                    passed+=1
+                for word in range(128):
+                    value=(0xdead if word%2==0 else 0xbeef) if block==201 else 0xffff
+                    if word*2>=count: value=0
+                    pipe.write_reg(0x200+word,0,5,[])
+                    assert pipe.read_reg(0x200+word,5,[])==value,('read-only window',block,word)
+                    passed+=1
+            for address in [0x20,0x21,0x22,0x23,0x24,0x25,0x80,0x9f]:
+                assert pipe.read_reg(address,5,[])==0,('retired register',address)
                 passed+=1
             for block in [0,198,199]:
                 pipe.write_reg(0x61,block,5,[])
@@ -35,7 +42,7 @@ def main():
                                       (0x27f,0 if block==199 else 0xffff)]:
                     assert pipe.read_reg(address,5,[])==value,(address,value)
                     passed+=1
-            pipe.write_reg(0x61,200,5,[])
+            pipe.write_reg(0x61,202,5,[])
             for address,value in [(0x62,4),(0x64,0),(0x200,0)]:
                 assert pipe.read_reg(address,5,[])==value,(address,value)
                 passed+=1

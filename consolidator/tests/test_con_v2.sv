@@ -238,17 +238,25 @@ task automatic run_CU03();
         $display("[CU-03] PASS (fault_latch cleared, FAULT_STATUS=0x%04h)", d);
 endtask
 
-// CU-04: ESN reader — EFB stub returns TRACEID via 0x0020 / 0x0021
+// CU-04: Read silicon identity through the shared flash window.
 task automatic run_CU04();
-    logic [15:0] m, f, a, esn_hi, esn_lo;
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_ESN_HIGH, 16'h0);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, esn_hi);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_ESN_LOW, 16'h0);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, esn_lo);
-    if (^esn_hi === 1'bx || ^esn_lo === 1'bx)
-        $error("[CU-04] ESN contains X: ESN_HIGH=0x%04h ESN_LOW=0x%04h", esn_hi, esn_lo);
-    else
-        $display("[CU-04] PASS ESN = 0x%04h_%04h", esn_hi, esn_lo);
+    logic [15:0] m,f,a,d;
+    integer polls;
+    tb_top.u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),16'h0061,201);
+    tb_top.u_ft600q.wait_response_frame_typed(m,f,a,d);
+    polls=0;
+    do begin
+        #10000;
+        tb_top.u_ft600q.send_command_frame(CMD_MAGIC,flags_rd(),16'h0062,0);
+        tb_top.u_ft600q.wait_response_frame_typed(m,f,a,d);polls++;
+    end while(d==2 && polls<1000);
+    if(d!==1) $fatal(1,"[CU-04] identity request failed: %h",d);
+    for(integer word_index=0;word_index<4;word_index++) begin
+        tb_top.u_ft600q.send_command_frame(CMD_MAGIC,flags_rd(),16'h0200+16'(word_index),0);
+        tb_top.u_ft600q.wait_response_frame_typed(m,f,a,d);
+        if(^d===1'bx) $fatal(1,"[CU-04] identity contains X");
+    end
+    $display("[CU-04] PASS full identity read through shared window");
 endtask
 
 // CV-01: FW_VERSION must read 0x0002 (V2 identifier)
