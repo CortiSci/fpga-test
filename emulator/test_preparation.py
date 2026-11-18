@@ -20,15 +20,13 @@ if result.returncode: sys.exit(result.returncode)
 assert summary, "missing C++ test result"
 passed=int(summary.group(1))
 sys.path.insert(0,str(ROOT/"tools"))
-from provision_device_token import token_for,ufm_mem
-expected=bytes.fromhex("268a4a85c71bfb6c1418a07526fa382bea02bf64034d98043698b27c6e211061")
-assert token_for("cafef00d",bytes(range(32)))==expected
+from provision_device_signature import ufm_mem
+expected=bytes(range(64))
 pages=ufm_mem(expected).splitlines()
-assert len(pages)==2 and all(len(page)==32 for page in pages)
+assert len(pages)==4 and all(len(page)==32 for page in pages)
 assert b"".join(bytes.fromhex(page)[::-1] for page in pages)==expected
-assert token_for("CAFEF00E",bytes(range(32)))!=expected
-for serial,key in [("00000000",bytes(32)),("FFFFFFFF",bytes(32)),("1",bytes(32)),("CAFEF00D",b"short")]:
-    try: token_for(serial,key)
+for size in [0,32,63,65]:
+    try: ufm_mem(bytes(size))
     except ValueError: pass
-    else: raise AssertionError("invalid provisioning input accepted")
-print(f"RESULTS: {passed+8} passed, 0 failed\nSTATUS: PASS")
+    else: raise AssertionError("invalid signature length accepted")
+print(f"RESULTS: {passed+6} passed, 0 failed\nSTATUS: PASS")
