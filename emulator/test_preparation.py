@@ -22,11 +22,16 @@ passed=int(summary.group(1))
 sys.path.insert(0,str(ROOT/"tools"))
 from provision_device_signature import ufm_mem
 expected=bytes(range(64))
-pages=ufm_mem(expected).splitlines()
-assert len(pages)==4 and all(len(page)==32 for page in pages)
-assert b"".join(bytes.fromhex(page)[::-1] for page in pages)==expected
+digest=bytes(range(64,96))
+pages=ufm_mem(expected,digest).splitlines()
+assert len(pages)==6 and all(len(page)==32 for page in pages)
+assert b"".join(bytes.fromhex(page)[::-1] for page in pages)==expected+digest
 for size in [0,32,63,65]:
-    try: ufm_mem(bytes(size))
+    try: ufm_mem(bytes(size),digest)
     except ValueError: pass
     else: raise AssertionError("invalid signature length accepted")
-print(f"RESULTS: {passed+6} passed, 0 failed\nSTATUS: PASS")
+for size in [0,31,33,64]:
+    try: ufm_mem(expected,bytes(size))
+    except ValueError: pass
+    else: raise AssertionError("invalid digest length accepted")
+print(f"RESULTS: {passed+10} passed, 0 failed\nSTATUS: PASS")

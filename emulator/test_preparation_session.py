@@ -20,7 +20,7 @@ def main():
         try:
             assert pipe.wait_for_pipe(10),"emulator failed to start"
             pipe.connect()
-            for block,count in [(201,8),(200,64)]:
+            for block,count in [(201,8),(200,64),(202,32)]:
                 pipe.write_reg(0x61,block,5,[])
                 for address,value in [(0x62,1),(0x63,block),(0x64,count)]:
                     assert pipe.read_reg(address,5,[])==value,(address,value)
@@ -34,19 +34,12 @@ def main():
             for address in [0x20,0x21,0x22,0x23,0x24,0x25,0x80,0x9f]:
                 assert pipe.read_reg(address,5,[])==0,('retired register',address)
                 passed+=1
-            for block in [0,198,199]:
+            for block in [0,198,199,203,256,65535]:
                 pipe.write_reg(0x61,block,5,[])
-                expected_count=224 if block==199 else 256
-                for address,value in [(0x62,1),(0x63,block),(0x64,expected_count),
-                                      (0x65,0xc7e0),(0x66,0),(0x200,0xffff),
-                                      (0x27f,0 if block==199 else 0xffff)]:
+                for address,value in [(0x62,4),(0x64,0),(0x200,0),(0x65,0),(0x66,0)]:
                     assert pipe.read_reg(address,5,[])==value,(address,value)
                     passed+=1
             pipe.write_reg(0x61,202,5,[])
-            for address,value in [(0x62,4),(0x64,0),(0x200,0)]:
-                assert pipe.read_reg(address,5,[])==value,(address,value)
-                passed+=1
-            pipe.write_reg(0x61,0,5,[])
             pipe.write_reg(0,1,5,[])
             for address,value in [(0x62,0),(0x64,0),(0x200,0)]:
                 assert pipe.read_reg(address,5,[])==value,(address,value)
