@@ -1,241 +1,90 @@
-`timescale 1ns / 1ps
-// ============================================================================
-// tb_leg_quad_fifo.sv — leg_quad_fifo unit test: the read/flush race at re-anchor
-//
-// leg_quad_fifo reads the four legs in a fixed sequence per tick_req: it samples
-// a leg's emptiness (R_IDLE / R_ISSUE1) two cycles before it captures the word
-// (R_CAP0..3) and decrements the leg's count.  A re-anchor flush (spi_ch_stream's
-// anchor_flush at the sweep marker) that lands between the sample and the
-// capture zeroes the count first; the stale-sampled read then stepped it from 0
-// to 31 — a leg that never reads empty again and serves ring content at an
-// arbitrary plane offset until its next re-anchor.  Hardware: the 2026-09-10
-// 11:07:28 two-leg recording had two runs of bit-rotated leg-frames that no
-// phase word explained.  Board-level benches hit this only when a leg re-anchors
-// while another leg keeps the engine ticking and the re-anchoring leg still
-// holds stale words — rare (<1% of gaps), so it is pinned here deterministically.
-//
-//   TC-QF-01  control: a tick reads the head word, count decrements by one
-//   TC-QF-02  flush ONE cycle after the emptiness sample (before the capture):
-//             count must be 0 afterwards, the slot stuffed+flagged, and the next
-//             written word must be the next head
-//   TC-QF-03  flush ON the capture cycle: count 0 afterwards, next word readable
-//   TC-QF-04  32nd word into a full leg: one ovf_pulse, sticky fifo_ovf, word dropped
-//   TC-QF-05  flush keeps the sticky fifo_ovf, clears the count
-//   TC-QF-06  full legs accept an arrival while their read is in flight;
-//             the existing pending requests preserve all 32 words in order
-//
-// Compiles under Icarus (C-05/C-10 respected: no unpacked task ports, decls first).
-// ============================================================================
+`timescale 1ns/1ps
+// Contract checks for four independent bounded receive queues. Flush/reset
+// wins over simultaneous arrivals/reads; overflow never changes word order.
 module tb_leg_quad_fifo;
-
-    reg         clk = 1'b0;
-    reg         rst_n = 1'b0;
-    reg         sync_rst = 1'b0;
-    reg  [15:0] wd0 = 16'h0, wd1 = 16'h0, wd2 = 16'h0, wd3 = 16'h0;
-    reg  [3:0]  wd_valid = 4'h0;
-    reg         tick_req = 1'b0;
-    reg  [3:0]  ch_local_rst = 4'h0;
-    reg  [3:0]  rd_mask = 4'hF;
-    reg  [3:0]  flush = 4'h0;
-
-    wire [15:0] td0, td1, td2, td3;
-    wire        tick_valid;
-    wire [3:0]  tick_undf, fill_ge4, fifo_full, fifo_empty, fifo_ovf, ovf_pulse;
-    wire [19:0] fifo_word_cnt;
-
-    leg_quad_fifo dut (
-        .clk(clk), .rst_n(rst_n), .sync_rst(sync_rst),
-        .wd_data_0(wd0), .wd_data_1(wd1), .wd_data_2(wd2), .wd_data_3(wd3),
-        .wd_valid(wd_valid),
-        .tick_req(tick_req),
-        .tick_data_0(td0), .tick_data_1(td1), .tick_data_2(td2), .tick_data_3(td3),
-        .tick_valid(tick_valid), .tick_undf(tick_undf),
-        .fill_ge4(fill_ge4), .fifo_full(fifo_full), .fifo_empty(fifo_empty),
-        .fifo_ovf(fifo_ovf), .fifo_word_cnt(fifo_word_cnt),
-        .ovf_pulse(ovf_pulse),
-        .ch_local_rst(ch_local_rst), .rd_mask(rd_mask), .flush(flush)
-    );
-
-    always #9.766 clk = ~clk;   // 51.2 MHz
-
-    integer n_pass = 0, n_fail = 0;
-    integer i, n_ovf_pulses;
-    reg [15:0] got;
-    reg        got_undf;
-
-    task automatic check(input integer cond, input [8*96-1:0] msg);
-        begin
-            if (cond) begin n_pass = n_pass + 1; end
-            else begin n_fail = n_fail + 1; $display("  FAIL: %0s", msg); end
-        end
+    reg clk=0, rst_n=0, sync_rst=0, tick_req=0;
+    reg [3:0] valid=0, mask=15, flush=0, local_rst=0;
+    reg [63:0] data=0;
+    wire [63:0] result;
+    wire tick_valid;
+    wire [3:0] underflow, fill, full, empty, overflow, lost;
+    wire [19:0] counts;
+    always #10 clk=~clk;
+    leg_quad_fifo dut(clk,rst_n,sync_rst,data[15:0],data[31:16],
+        data[47:32],data[63:48],valid,tick_req,result[15:0],result[31:16],
+        result[47:32],result[63:48],tick_valid,underflow,fill,full,empty,
+        overflow,counts,lost,local_rst,mask,flush);
+    reg [15:0] model[0:3][0:3];
+    integer wr[0:3], rd[0:3], count[0:3];
+    reg [3:0] sticky=0, expected_lost, expected_undf;
+    reg [63:0] expected_result;
+    reg pop, push, clear;
+    integer passes=0, cycle=0, leg, n;
+    reg [31:0] random_state=32'h734d15a9;
+    function [31:0] next_random(input [31:0] x);
+        reg [31:0] y;
+        begin y=x^(x<<13); y=y^(y>>17); next_random=y^(y<<5); end
+    endfunction
+    task check(input bit okay, input string message);
+        if (!okay) $fatal(1,"cycle %0d leg %0d: %s",cycle,leg,message);
+        else passes++;
     endtask
-
-    // Push one word into leg 0 (the receiver's word_valid is a one-cycle pulse).
-    task automatic push0(input [15:0] w);
-        begin
-            @(posedge clk); #1; wd0 = w; wd_valid[0] = 1'b1;
-            @(posedge clk); #1; wd_valid[0] = 1'b0;
-            @(posedge clk); #1;   // arbitration commit
+    always @(posedge clk) if (rst_n) begin
+        expected_lost=0;
+        for(leg=0;leg<4;leg++) begin
+            clear=sync_rst || local_rst[leg] || flush[leg];
+            pop=tick_req && mask[leg] && count[leg]!=0 && !clear;
+            push=valid[leg] && (count[leg]<4 || pop) && !clear;
+            if(tick_req) begin
+                expected_result[16*leg+:16]=pop ? model[leg][rd[leg]] : 0;
+                expected_undf[leg]=!pop;
+            end
+            if(push) begin model[leg][wr[leg]]=data[16*leg+:16]; wr[leg]=(wr[leg]+1)%4; end
+            if(pop) rd[leg]=(rd[leg]+1)%4;
+            count[leg]=count[leg]+int'(push)-int'(pop);
+            if(valid[leg] && !push && !clear) begin sticky[leg]=1; expected_lost[leg]=1; end
+            if(clear) begin count[leg]=0; wr[leg]=0; rd[leg]=0; end
+            if(sync_rst || local_rst[leg]) sticky[leg]=0;
         end
-    endtask
-
-    // One tick: assert tick_req for one cycle, wait for tick_valid, return leg 0.
-    task automatic tick(output [15:0] d, output undf);
-        begin
-            @(posedge clk); #1; tick_req = 1'b1;
-            @(posedge clk); #1; tick_req = 1'b0;
-            while (!tick_valid) @(posedge clk);
-            #1; d = td0; undf = tick_undf[0];
-        end
-    endtask
-
-    wire [4:0] cnt0 = fifo_word_cnt[4:0];
-
-    initial begin
-        $display("[TB_QF] leg_quad_fifo unit test — read/flush race, overflow");
-        repeat (3) @(posedge clk); #1; rst_n = 1'b1;
-        repeat (2) @(posedge clk);
-
-        // ── TC-QF-01 control ────────────────────────────────────────────────
-        push0(16'h1111); push0(16'h2222); push0(16'h3333);
-        check(cnt0 == 5'd3, "TC-QF-01 three words queued");
-        tick(got, got_undf);
-        check(got == 16'h1111 && !got_undf, "TC-QF-01 tick returns head word 0x1111 unflagged");
-        @(posedge clk); #1;
-        check(cnt0 == 5'd2, "TC-QF-01 count 3 -> 2 after one tick");
-        $display("[TB_QF] TC-QF-01 control: head=%04h undf=%b cnt=%0d", got, got_undf, cnt0);
-
-        // ── TC-QF-02 flush between the emptiness sample and the capture ─────
-        // Edge E1: R_IDLE samples read_empty0 (cnt0=2 -> not empty), E2: R_ISSUE1,
-        // E3: R_CAP0 fires.  Assert flush so the FIFO samples it at E2.
-        @(posedge clk); #1; tick_req = 1'b1;            // seen at E1
-        @(posedge clk); #1; tick_req = 1'b0; flush[0] = 1'b1;   // seen at E2
-        @(posedge clk); #1; flush[0] = 1'b0;            // E3: capture with cnt0 == 0
-        while (!tick_valid) @(posedge clk);
-        #1; got = td0; got_undf = tick_undf[0];
-        @(posedge clk); #1;
-        $display("[TB_QF] TC-QF-02 flush-before-capture: data=%04h undf=%b cnt=%0d empty=%b", got, got_undf, cnt0, fifo_empty[0]);
-        check(cnt0 == 5'd0, "TC-QF-02 count is 0 after a flush that raced the read (was 31: 0 - 1)");
-        check(fifo_empty[0] == 1'b1, "TC-QF-02 leg reads empty after the flush");
-        check(got_undf == 1'b1 && got == 16'h0000, "TC-QF-02 the raced slot is stuffed and flagged, not stale data");
-        push0(16'h4444);
-        check(cnt0 == 5'd1, "TC-QF-02 one word after the flush counts as one");
-        tick(got, got_undf);
-        check(got == 16'h4444 && !got_undf, "TC-QF-02 the word written after the flush is the new head");
-        @(posedge clk); #1;
-        check(cnt0 == 5'd0 && fifo_empty[0], "TC-QF-02 count back to 0 after reading it");
-
-        // ── TC-QF-03 flush on the capture cycle ─────────────────────────────
-        push0(16'h5555); push0(16'h6666);
-        @(posedge clk); #1; tick_req = 1'b1;            // E1 sample
-        @(posedge clk); #1; tick_req = 1'b0;            // E2
-        @(posedge clk); #1; flush[0] = 1'b1;            // seen at E3 = capture cycle
-        @(posedge clk); #1; flush[0] = 1'b0;
-        while (!tick_valid) @(posedge clk);
-        @(posedge clk); #1;
-        $display("[TB_QF] TC-QF-03 flush-on-capture: cnt=%0d empty=%b", cnt0, fifo_empty[0]);
-        check(cnt0 == 5'd0 && fifo_empty[0], "TC-QF-03 count is 0 after a flush on the capture cycle");
-        push0(16'h7777);
-        tick(got, got_undf);
-        check(got == 16'h7777 && !got_undf, "TC-QF-03 next word is the head after the flush");
-        @(posedge clk); #1;
-
-        // TC-QF-04: 31 words fill the RAM ring. The 32nd without a pending
-        // read must produce exactly one loss event and preserve queued data.
-        n_ovf_pulses=0;
-        for(i=0;i<31;i=i+1) push0(16'h0100+i);
-        check(cnt0==31 && fifo_full[0],"TC-QF-04 31 words fill the leg");
-        check(!fifo_ovf[0],"TC-QF-04 no overflow while exactly full");
-        fork
-            begin repeat(6) begin @(posedge clk); #1; if(ovf_pulse[0]) n_ovf_pulses=n_ovf_pulses+1; end end
-            begin push0(16'h0BAD); end
-        join
-        check(n_ovf_pulses==1,"TC-QF-04 exactly one overflow for rejected word");
-        check(fifo_ovf[0] && cnt0==31,"TC-QF-04 full count preserved and loss flagged");
-        tick(got,got_undf);
-        check(got==16'h0100 && !got_undf,"TC-QF-04 oldest head preserved");
-
-        // ── TC-QF-05 flush clears the count, keeps the sticky flag ──────────
-        @(posedge clk); #1; flush[0] = 1'b1;
-        @(posedge clk); #1; flush[0] = 1'b0;
-        @(posedge clk); #1;
-        $display("[TB_QF] TC-QF-05 flush: cnt=%0d sticky=%b", cnt0, fifo_ovf[0]);
-        check(cnt0 == 5'd0 && fifo_empty[0], "TC-QF-05 flush empties the leg");
-        check(fifo_ovf[0] == 1'b1, "TC-QF-05 flush keeps the sticky overflow flag");
-        push0(16'h9999);
-        tick(got, got_undf);
-        check(got == 16'h9999 && !got_undf, "TC-QF-05 first word after the flush is the head");
-
-        // TC-QF-06: T03 restart failure. All four RAM queues are full. The
-        // next input arrives on LEG6's read/capture edge, two clocks before
-        // LEG8's capture. It must wait in the existing pending request, not
-        // be dropped merely because the RAM count is still 31. The input
-        // remains stable for a full serial-word interval (>=18 clocks).
-        @(posedge clk); #1; ch_local_rst=4'hf;
-        @(posedge clk); #1; ch_local_rst=0;
-        for(i=0;i<31;i=i+1) begin
-            @(posedge clk); #1;
-            wd0=16'h1000+i; wd1=16'h1100+i;
-            wd2=16'h1200+i; wd3=16'h1300+i;
-            wd_valid=4'hf;
-            @(posedge clk); #1; wd_valid=0;
-            repeat(18) @(posedge clk);
-        end
-        #1; check(fifo_full==4'hf && fifo_ovf==0,"TC-QF-06 all four queues full without loss");
-        @(posedge clk); #1; tick_req=1;
-        @(posedge clk); #1; tick_req=0; // R_IDLE -> R_ISSUE1
-        @(posedge clk); #1;            // R_ISSUE1 -> R_CAP0
-        wd0=16'h2000; wd1=16'h2100; wd2=16'h2200; wd3=16'h2300;
-        @(posedge clk); #1; wd_valid=4'hf; // input sampled with R_CAP1
-        @(posedge clk); #1; wd_valid=0;
-        while(!tick_valid) @(posedge clk);
         #1;
-        check(td0==16'h1000 && td1==16'h1100 && td2==16'h1200 && td3==16'h1300 && tick_undf==0,
-              "TC-QF-06 in-flight read returns all original heads");
-        repeat(18) @(posedge clk); #1;
-        check(fifo_full==4'hf && fifo_ovf==0,"TC-QF-06 pending arrivals refill every freed slot without overflow");
-        for(i=1;i<=31;i=i+1) begin
-            tick(got,got_undf);
-            if(i<31)
-                check(td0==16'h1000+i && td1==16'h1100+i && td2==16'h1200+i && td3==16'h1300+i && tick_undf==0,
-                      "TC-QF-06 queued words remain ordered on all legs");
-            else
-                check(td0==16'h2000 && td1==16'h2100 && td2==16'h2200 && td3==16'h2300 && tick_undf==0,
-                      "TC-QF-06 all deferred arrivals are delivered exactly once");
+        check(tick_valid===(tick_req && !sync_rst),"atomic tick completion");
+        if(tick_req) begin
+            check(result===expected_result,"ordered data or flagged zero, never stale words");
+            check(underflow===expected_undf,"per-leg validity");
         end
-        @(posedge clk); #1;
-        check(fifo_empty==4'hf && fifo_word_cnt==0 && fifo_ovf==0,
-              "TC-QF-06 every queue drained with no loss or duplicate");
-
-        // TC-QF-07: 17th arrival BEFORE tick_req. The former 16-word ring
-        // rejected it; alignment headroom must preserve it without borrowing data.
-        @(posedge clk); #1; sync_rst=1;
-        @(posedge clk); #1; sync_rst=0;
-        for(i=0;i<16;i=i+1) push0(16'h3000+i);
-        push0(16'h4000);
-        repeat(3) @(posedge clk);
-        tick(got,got_undf);
-        check(got==16'h3000 && !got_undf,"TC-QF-07 original head survives pre-read arrival");
-        for(i=1;i<=16;i=i+1) begin
-            tick(got,got_undf);
-            check(got==(i==16 ? 16'h4000 : 16'h3000+i) && !got_undf,
-                  "TC-QF-07 pre-read pending input preserved in order");
+        check(overflow===sticky && lost===expected_lost,"sticky/event loss flags");
+        for(leg=0;leg<4;leg++) begin
+            check(counts[leg*5+:5]===5'(count[leg]),"exact bounded occupancy");
+            check(empty[leg]===(count[leg]==0) && full[leg]===(count[leg]==4),"empty/full");
         end
-        check(fifo_empty[0] && !fifo_ovf[0],"TC-QF-07 deferred input does not cause false overflow");
-
-        $display("");
-        $display("RESULTS: %0d passed, %0d failed", n_pass, n_fail);
-        if (n_fail == 0) $display("STATUS: PASS");
-        else             $display("STATUS: FAIL");
-        $finish;
+        cycle++;
     end
-
     initial begin
-        #200_000;
-        $display("[TB_QF] Timeout");
-        $display("RESULTS: %0d passed, %0d failed", n_pass, n_fail + 1);
-        $display("STATUS: FAIL");
-        $finish;
+        for(n=0;n<4;n++) begin wr[n]=0; rd[n]=0; count[n]=0; end
+        expected_result=0; expected_undf=15;
+        repeat(3) @(negedge clk); rst_n=1;
+        // Fill, reject excess arrivals, and exchange heads while full.
+        repeat(6) begin @(negedge clk); valid=15; data=data+64'h0001000100010001; end
+        repeat(10) begin @(negedge clk); tick_req=1; data=data+64'h0001000100010001; end
+        // Flush and local reset on the exact read/write edge.
+        @(negedge clk); flush=5; local_rst=10;
+        @(negedge clk); flush=0; local_rst=0; valid=0;
+        repeat(8) @(negedge clk);
+        // Deterministic mixed masks, simultaneous arrivals, wraparound and reset.
+        for(n=0;n<2000;n++) begin
+            @(negedge clk);
+            random_state=next_random(random_state);
+            valid=random_state[3:0]; tick_req=random_state[4]; mask=random_state[8:5];
+            flush=(n%37==0) ? random_state[12:9] : 0;
+            local_rst=(n%113==0) ? random_state[16:13] : 0;
+            sync_rst=n%211==0;
+            data={16'(n+3000),16'(n+2000),16'(n+1000),16'(n)};
+        end
+        @(negedge clk); sync_rst=0; local_rst=0; flush=0; valid=0; tick_req=1; mask=15;
+        repeat(6) @(negedge clk);
+        check(empty==15 && counts==0,"all queues drain without duplication");
+        $display("RESULTS: %0d passed, 0 failed",passes);
+        $display("STATUS: PASS"); $finish;
     end
-
+    initial begin #100000; $fatal(1,"queue timeout"); end
 endmodule

@@ -67,7 +67,7 @@ module tb_pull_link;
                 received++; next_count++; passes++;
                 if(received>1024) $fatal(1,"read beyond bank end");
             end
-            if(next_count>26) $fatal(1,"backpressure reserve exhausted: %0d",next_count);
+            if(next_count>4) $fatal(1,"backpressure reserve exhausted: %0d",next_count);
             count=next_count;
             if(received==1024 && count==0) begin
                 done=1; received=0; completed++;
@@ -84,7 +84,7 @@ module tb_pull_link;
         @(negedge tailclk); ss_glitch=0;
         wait(received==100); @(posedge clk); consume=0;
         #2_000_000;
-        if(count<24 || drops==0) $fatal(1,"stall did not fill FIFO and overrun source");
+        if(count<2 || drops==0) $fatal(1,"stall did not fill FIFO and overrun source");
         consume=1;
         wait(completed==6);
         if(gaps==0 || errors!=0) $fatal(1,"source loss must flag overflow, not parity");
