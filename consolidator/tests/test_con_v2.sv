@@ -179,11 +179,11 @@ endtask
 
 // Tail executes all 24 ASIC clocks; configuration BUSY is only transport status.
 task automatic spi_local_asic_write(input logic [1:0] ch_sel,
-                                    input logic selector,input logic [23:0] payload);
+                                    input logic [7:0] selector,input logic [23:0] payload);
     logic [15:0] m,f,a,d;
     logic [47:0] rx;
     integer polls;
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),REG_SPI_CFG_DATA,{8'h0a,7'b0,selector});
+    tb_top.u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),REG_SPI_CFG_DATA,{8'h0a,selector});
     tb_top.u_ft600q.wait_response_frame_typed(m,f,a,d);
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),REG_SPI_CFG_DATA2,payload[23:8]);
     tb_top.u_ft600q.wait_response_frame_typed(m,f,a,d);
@@ -201,7 +201,7 @@ task automatic spi_local_asic_write(input logic [1:0] ch_sel,
     polls=0;
     do begin
         spi_cfg_xact_packed(ch_sel,48'h0b0000000000,3,rx);polls++;
-    end while(rx[24] && polls<16);
+    end while(rx[24] && polls<(selector==2 ? 128 : 16));
     if(rx[31:24]!==8'h02) $fatal(1,"ASIC completion rejected/aborted/timeout: %h",rx[31:24]);
 endtask
 

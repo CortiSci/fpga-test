@@ -5,7 +5,7 @@ module tb_buffered_control_link;
     wire [4:0] controls;
     integer passes=0;
     always #24.414 clk=~clk;
-    localparam MODE=2, CAPABILITIES=63;
+    localparam MODE=2, CAPABILITIES=127;
     tail_asic_transaction #(.CONTROL_REGISTERS(1)) spi (
         .clk(clk),.rst_n(rst),.fault(fault),.blocked(1'b0),.sclk(sclk),.ss_n(ss),.mosi(mosi),
         .asic_miso(1'b0),.response(miso),.controls(controls),.control_toggle(ct),

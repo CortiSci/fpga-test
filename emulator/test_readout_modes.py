@@ -1,6 +1,6 @@
 """Check the grid's decoded values after switching ASIC readout modes.
 
-Use the same 0A ASIC writes and 68-word chain fill as bringup. Expected values
+Use the same 0A ASIC writes and tail-local 68-word chain fill as bringup. Expected values
 are literal protocol outcomes, independent of the emulators' shared ASIC model.
 """
 import argparse
@@ -71,11 +71,10 @@ def main():
                 if pixel is not None:
                     for ch in range(4):
                         asic_write(ch, 0, [0xa0, 0x4e, 0x10])
-                    # Round-robin writes keep every tail serviced without
-                    # adding three redundant keepalive queries per pixel.
-                    for _ in range(68):
-                        for ch in range(4):
-                            asic_write(ch, 1, [0xc5, 0x11, pixel])
+                    for ch in range(4):
+                        caps = host.spi_xact(ch, 3, [7, 0, 0], True)[2]
+                        check(f'LEG{ch+5}: pixel fill advertised', bool(caps & 0x40))
+                        asic_write(ch, 2, [0xc5, 0x11, pixel])
                 host.stray.clear()
                 host.drain(.02)
                 for ch in range(4):

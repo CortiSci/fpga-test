@@ -25,6 +25,7 @@ generate for(la_g=0;la_g<4;la_g++) begin: local_pin_monitor
 end endgenerate
 initial begin: local_asic_sequence
     reg [15:0] m,f,a,d;
+    integer before_fill;
     reg [47:0] rx,tx;
     @(posedge devrst_n);#1000;
 `ifdef RUN_LOCAL_ASIC_FAST
@@ -39,7 +40,7 @@ initial begin: local_asic_sequence
     u_ft600q.wait_response_frame_typed(m,f,a,d);
     for(la_channel=0;la_channel<4;la_channel++) begin
         spi_cfg_xact(2'(la_channel),48'h070000000000,3,rx);
-        la_check(rx[31:24]==8'h3f,"local ASIC capability exposed through USB");
+        la_check(rx[31:24]==8'h7f,"local ASIC capability exposed through USB");
         for(la_select=0;la_select<2;la_select++) begin
             la_expected=24'h95ac31 ^ (la_channel<<8) ^ la_select;
             tx={8'h0a,7'b0,la_select[0],la_expected,8'b0};
@@ -56,6 +57,11 @@ initial begin: local_asic_sequence
         end
     end
     end
+    la_channel=3;la_select=1;la_expected=24'hc51102;
+    before_fill=la_done[3];
+    spi_local_asic_write(3,8'd2,la_expected);
+    spi_cfg_xact(3,48'h0b0000000000,3,rx);
+    la_check(rx[31:24]==2 && la_done[3]==before_fill+68,$sformatf("USB fill completes all 68 ASIC writes: status=%h count=%0d",rx[31:24],la_done[3]-before_fill));
     $display("RESULTS: %0d passed, 0 failed",la_pass);$display("STATUS: PASS");$finish;
 end
 initial begin #10000000;$fatal(1,"local ASIC USB timeout");end

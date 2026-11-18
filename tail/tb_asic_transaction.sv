@@ -10,7 +10,7 @@ module tb_asic_transaction;
     reg clock_enabled=1;
     always #24.414 clk=clock_enabled ? ~clk : 0;
     assign mi=edges<24 ? reply[23-edges] : 0;
-    tail_asic_transaction dut(.clk(clk),.rst_n(rst),.fault(fault),.blocked(blocked),
+    tail_asic_transaction #(.CONTROL_REGISTERS(1)) dut(.clk(clk),.rst_n(rst),.fault(fault),.blocked(blocked),
         .sclk(sclk),.ss_n(ss),.mosi(mosi),.asic_miso(mi),.selected(selected),
         .pending(pending),.response(response),.asic_sclk(aclk),.asic_mosi(am),.asic_ss_n(cs));
     task check(input bit ok,input string name);
@@ -67,11 +67,44 @@ module tb_asic_transaction;
                 check(stat==2,"pixel-chain push completes");
             end
         end
+        // One host command must fill all 68 positions without more host clocks.
+        for(integer mode=0;mode<3;mode++) begin
+            integer before_count;
+            before_count=transactions;
+            expected_cs=1;
+            expected=mode==0 ? 24'hc7d302 : mode==1 ? 24'hc51101 : 24'hc51103;
+            submit(2,expected);
+            check(pending,"fill accepted and pending");
+            #100000;read(0,stat);check(stat==1,"fill does not ACK first word");
+            submit(1,24'hffffff);read(0,stat);check(stat==5,"busy fill rejects overwrite");
+            #2100000;read(0,stat);
+            check(transactions==before_count+68 && stat==6,"68 exact writes finish within 2.2ms");
+            read(1,stat);check(stat==reply[23:16],"fill publishes final readback");
+        end
+        // Stop cancels the fill, without measurement cleanup or replay.
+        expected=24'hc51103;submit(2,expected);#100000;allow_abort=1;
+        #20;ss=0;#10;byte_xfer(2,ignored);byte_xfer(0,ignored);#10;ss=1;
+        #1000;read(0,stat);check(stat[3] && !stat[0] && cs==3 && !aclk,"stop aborts fill and parks pins");
+        #2200000;check(cs==3 && !aclk,"stopped fill stays stopped");allow_abort=0;
+        begin : interrupted_fills
+            integer stopped_count;
+            stopped_count=transactions;
+            #20;ss=0;#10;byte_xfer('h0a,ignored);byte_xfer(2,ignored);byte_xfer('hc5,ignored);ss=1;
+            #2200000;check(transactions==stopped_count,"truncated fill never executes");
+            submit(2,expected);#100000;allow_abort=1;clock_enabled=0;fault=1;
+            #200;read(0,stat);check(stat[3] && !stat[0] && cs==3 && !aclk,"watchdog aborts fill with stopped clock");
+            stopped_count=transactions;fault=0;clock_enabled=1;allow_abort=0;
+            #2200000;check(transactions==stopped_count,"watchdog clear does not replay fill");
+            submit(2,expected);#100000;allow_abort=1;rst=0;
+            #100;check(cs==3 && !aclk && !pending,"reset aborts fill");rst=1;allow_abort=0;
+            stopped_count=transactions;
+            #2200000;check(transactions==stopped_count,"reset does not replay fill");
+        end
         transactions=1;
         expected_cs=1;expected=24'h123456;submit(1,expected);
         submit(0,24'hffffff);read(0,stat);check(stat[2:0]==5,"busy request rejected without overwrite");
         #39000;read(0,stat);check(stat==6 && transactions==2,"original request still completes");
-        submit(2,0);read(0,stat);check(stat[2] && !stat[0],"invalid selector rejected");
+        submit(3,0);read(0,stat);check(stat[2] && !stat[0],"invalid selector rejected");
         blocked=1;submit(0,0);read(0,stat);check(stat[2] && !stat[0],"stream/relay conflict rejected");blocked=0;
         #20;ss=0;#10;byte_xfer('h0a,ignored);byte_xfer(0,ignored);byte_xfer('h11,ignored);ss=1;
         #40000;check(transactions==2,"truncated command has no side effects");
@@ -87,5 +120,5 @@ module tb_asic_transaction;
         #40000;check(transactions==3,"reset does not replay abandoned transaction");
         $display("RESULTS: %0d passed, 0 failed",passes);$display("STATUS: PASS");$finish;
     end
-    initial begin #12000000;$fatal(1,"timeout");end
+    initial begin #35000000;$fatal(1,"timeout");end
 endmodule
