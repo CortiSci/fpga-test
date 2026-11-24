@@ -24,6 +24,26 @@ under the requested output directory. Never count skipped targets as passes.
 No simulator establishes pin electrical timing, physical fault response or
 clinical safety. Routed timing and identified-image hardware tests are separate.
 
+## Impedance startup
+
+`tail_impedance_startup` reproduces the impedance startup failure signature:
+tail PING succeeds, but the global ASIC write `0A 00 50 4E 10` remains pending
+through the host's 250 ms deadline. It removes the external MCLK at the board
+pin while leaving SPI and the independent supervisor running. It checks no
+ASIC write occurs during the outage, completion after clock restoration,
+distinct watchdog-aborted status, and a completed `0C` sequence after recovery.
+The production watchdog period is used; runtime is approximately 19 seconds.
+
+Run it with `--targets tail_impedance_startup` from the design runner. It is
+also in the quick suite. Its normal PASS means the expected failure and recovery
+were observed. Passing `+require_completion` to the compiled Icarus simulation
+instead asserts successful startup and exits nonzero at the reproduced timeout.
+
+The October 15 bringup log motivates this case; it did not measure MCLK. This
+clock-loss injection establishes one cause of the symptom, not the cause on that
+board. The separate USB receive failure after 594 sensors is not reproduced by
+this bench. It tests current RTL, not a restored historical firmware image.
+
 ## Startup alignment
 
 `tail_startup_alignment` runs the production capture, serializer, command decoder
