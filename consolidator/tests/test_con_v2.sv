@@ -242,6 +242,14 @@ endtask
 task automatic run_CU04();
     logic [15:0] m,f,a,d;
     integer polls;
+`ifdef CONSOLIDATOR_OMIT_USB_DIAGNOSTICS
+    for(integer reg_addr=16'h005d;reg_addr<=16'h005f;reg_addr++) begin
+        tb_top.u_ft600q.send_command_frame(CMD_MAGIC,flags_rd(),16'(reg_addr),0);
+        tb_top.u_ft600q.wait_response_frame_typed(m,f,a,d);
+        if(a!==16'(reg_addr) || d!==0)
+            $fatal(1,"[CU-04] omitted USB diagnostic must read zero: addr=%h data=%h",a,d);
+    end
+`endif
 `ifdef CONSOLIDATOR_OMIT_IDENTITY
     for(integer block_id=200;block_id<=202;block_id++) begin
         tb_top.u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),16'h0061,16'(block_id));
