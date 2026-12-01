@@ -1309,12 +1309,18 @@ task automatic run_SA_USB_STALL();
         logic [15:0] m, f, a, d;
         tb_top.u_ft600q.send_command_frame(CMD_MAGIC, 16'h0000, 16'h005D, 16'h0000);
         tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
+`ifdef CONSOLIDATOR_OMIT_USB_DIAGNOSTICS
+        if (m === 16'h55AA && a === 16'h005D && d === 16'b0) begin
+            n_pass++;
+            $display("[SA-USBSTALL] omitted USB_TXE_STALL remains zero after %0d gaps",N_STALL);
+`else
         if (m === 16'h55AA && a === 16'h005D && d >= 16'd5) begin
             n_pass++;
             $display("[SA-USBSTALL] USB_TXE_STALL = %0d x 400 us of FT600 back-pressure recorded across %0d gaps", d, N_STALL);
+`endif
         end else begin
             n_fail++;
-            $display("[SA-USBSTALL] FAIL USB_TXE_STALL reads {%04h %04h %04h %04h} after %0d x 2 ms host read gaps (expected >= 5 ticks)", m, f, a, d, N_STALL);
+            $display("[SA-USBSTALL] FAIL USB_TXE_STALL reads {%04h %04h %04h %04h} after %0d x 2 ms host read gaps", m, f, a, d, N_STALL);
         end
     end
 
