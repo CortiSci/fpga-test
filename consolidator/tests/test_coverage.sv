@@ -76,6 +76,9 @@ task automatic cv_pin_cdc();
 endtask
 
 always @(posedge dut_con.clk_48m) if(dut_con.rst_n) begin
+    if(dut_con.telem_start_w)
+        cv_check(dut_con.engine.state==0 || dut_con.engine.state==1 || dut_con.engine.state==7,
+                 "serialized USB restart cannot interrupt a committed frame");
     if(dut_con.cfg_go_accept_w) cv_go++;
     if(dut_con.cfg_spi_collision_w) cv_rejected++;
     if(dut_con.cfg_spi_start) cv_spi_starts++;

@@ -38,6 +38,20 @@ task automatic cv_resets();
         cv_write(16'h140,15);cv_frame(0);cv_frame(1);
         cv_reset(0);
     end
+    // A queued stop may reach registers mid-frame; its response must wait for
+    // a complete frame. A subsequent start cannot jump from a committed-frame
+    // state directly to HDR. Exercise all phases through USB, not forced state.
+    for(integer phase=1;phase<=6;phase++) begin
+        cv_start();cv_frame(0);cv_frame(1);
+        wait(dut_con.engine.state==phase);
+        cv_write(16'h140,0);
+        // Stop removes the data sources. The finishing packet must retain CRC
+        // and flag unavailable legs; only still-valid legs require sample order.
+        cv_frame(0);
+        cv_check(!dut_con.any_run,"stop reaches every streaming phase");
+        cv_write(16'h140,15);cv_frame(0);cv_frame(1);
+        cv_reset(0);
+    end
 endtask
 
 task automatic cv_links();

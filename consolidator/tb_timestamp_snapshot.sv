@@ -3,7 +3,7 @@
 // Model timer ticks at selected header boundaries to expose scheduling races
 // without simulating hours to reach 16/29-bit timer rollover.
 module tb_timestamp_snapshot;
-    reg clk=0,rst_n=0,start=0,reset_frame=0,ready=1;
+    reg clk=0,rst_n=0,start=0,reset_frame=0,ready=1,run=1,drop=0;
     always #10 clk=~clk;
     reg [28:0] timer=0;
     reg [3:0] empty=4'he;
@@ -12,18 +12,18 @@ module tb_timestamp_snapshot;
     wire [31:0] crc;
     reg tv=0, epoch=0;
     reg [15:0] sample=0;
-    integer next_sample=0,pos=0,frames=0,errors=0,passes=0,failures=0;
+    integer next_sample=0,pos=0,frames=0,errors=0,passes=0,failures=0,sample_base=0;
     reg [28:0] observed=0,expected=0;
     reg [31:0] check_crc=32'hffffffff;
-    telem_engine dut(.clk(clk),.rst_n(rst_n),.telem_start(start),
-      .sw_reset(reset_frame),.run_any(1'b1),.ext_frame_cnt(timer),.frame_aligned(epoch),
+    telem_engine #(.CRC_BYTEWISE(1)) dut(.clk(clk),.rst_n(rst_n),.telem_start(start),
+      .sw_reset(reset_frame),.run_any(run),.ext_frame_cnt(timer),.frame_aligned(epoch),
       .tick_req(req),.tick_data_0(sample),.tick_data_1(16'b0),.tick_data_2(16'b0),.tick_data_3(16'b0),
       .tick_valid(tv),.tick_undf(4'b0),.fill_ge4(4'b1),.leg_anchored(4'b1),.leg_empty(empty),
       .legs_armed(4'b1),.rd_mask(),.leg_resync(),.crc_init(ci),.crc_valid(cv),.crc_last(cl),
       .crc_data(cdata),.crc_result(crc),.crc_result_valid(cdone),
-      .telem_tx_data(data),.telem_tx_valid(valid),.telem_tx_ready(ready),.drop_frame(1'b0),
+      .telem_tx_data(data),.telem_tx_valid(valid),.telem_tx_ready(ready),.drop_frame(drop),
       .par_err_in(4'b0),.ovfl_in(4'b0),.framer_busy(busy));
-    crc32 checksum(.clk(clk),.rst_n(rst_n),.init(ci),.valid(cv),.last(cl),.data_in(cdata),
+    crc32_serial checksum(.clk(clk),.rst_n(rst_n),.init(ci),.valid(cv),.last(cl),.data_in(cdata),
       .crc_out(crc),.crc_valid(cdone));
     always @(posedge clk) begin
       tv<=req;
@@ -44,7 +44,7 @@ module tb_timestamp_snapshot;
         if(pos==1)observed[15:0]=data;
         if(pos==2)begin observed[28:16]=data[12:0];if(data[15:13]!==0)errors++;end
         if(pos>=3 && pos<4099)begin
-          if((pos-3)%4==0)begin if(data!==((frames*1024+(pos-3)/4)&16'hffff))errors++;end
+          if((pos-3)%4==0)begin if(data!==((sample_base+frames*1024+(pos-3)/4)&16'hffff))errors++;end
           else if(data!==0)errors++;
         end
         if(pos<=4102)check_crc=crc_word(check_crc,data);
@@ -60,7 +60,7 @@ module tb_timestamp_snapshot;
     task automatic begin_case(input [28:0] count,input bit blocked,input bit available=1);
       @(negedge clk);epoch=0;reset_frame=1;ready=!blocked;empty=available ? 4'he : 4'hf;
       @(negedge clk);reset_frame=0;start=1;timer=count;expected=count;
-      pos=0;frames=0;errors=0;observed=0;
+      pos=0;frames=0;errors=0;observed=0;sample_base=0;run=1;drop=0;
       @(negedge clk);start=0;
       @(negedge clk);epoch=1;
       @(negedge clk);epoch=0;
@@ -102,6 +102,19 @@ module tb_timestamp_snapshot;
       @(negedge clk);epoch=0;
       repeat(4)@(negedge clk);timer=102;ready=1;
       finish_case("silent-leg wait captures only when anchored data becomes available");
+      begin_case(29'd110,0);
+      wait(pos==1);@(negedge clk);ready=0;run=0;
+      repeat(4)@(negedge clk);ready=1;
+      finish_case("stop after committed header completes the entire frame and CRC");
+      repeat(3)@(negedge clk);check(!busy && dut.state==0,"stopped engine returns idle");
+      begin_case(29'd120,1);
+      // Still at header zero: decide shedding once, then remove the trigger.
+      @(negedge clk);drop=1;
+      wait(dut.discard_frame);@(negedge clk);drop=0;
+      wait(dut.state==7);#1;
+      check(pos==0 && frames==0,"downstream stall sheds a whole frame without a partial header");
+      @(negedge clk);ready=1;timer=121;expected=121;sample_base=1024;epoch=1;
+      finish_case("frame after shedding has fresh timestamp, ordered payload and CRC");
       $display("RESULTS: %0d passed, %0d failed",passes,failures);
       $display("STATUS: %s",failures ? "FAIL" : "PASS");
       if(failures)$fatal(1,"timestamp snapshot regression");$finish;
