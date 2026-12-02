@@ -36,6 +36,45 @@ task automatic cv_check(input bit ok,input string why);
     cv_checks++;
 endtask
 
+// The USB admission level must see two receiving-clock samples, including
+// start, stop and reset. Check the consumer, not a particular DUT flop name.
+reg [1:0] cv_run_history=0;
+reg cv_run_checked=0;
+always @(posedge usb_fifo_clk or negedge dut_con.rst_n_66m)
+    if(!dut_con.rst_n_66m) cv_run_history<=0;
+    else cv_run_history<={cv_run_history[0],|dut_con.ch_run};
+always @(negedge usb_fifo_clk) if(dut_con.rst_n_66m) begin
+    if(cv_run_checked != cv_run_history[1] ||
+       dut_con.usb_fifo.telemetry_active !== cv_run_history[1]) begin
+        cv_check(dut_con.usb_fifo.telemetry_active===cv_run_history[1],
+                 "USB telemetry-active uses two receiving-clock samples");
+        cv_run_checked=cv_run_history[1];
+    end
+end
+
+task automatic cv_pin_cdc();
+    reg [2:0] old_value,new_value;
+    cv_write(16'h11,0);
+    gpio_drive_enable=3;gpio_drive=0;daisy_input_tb=0;
+    repeat(3) @(posedge dut_con.clk_48m);
+    #1;
+    for(integer p=1;p<=8;p++) begin
+        old_value={dut_con.daisy_in_raw,dut_con.gpio_in};
+        new_value=3'(p^(p>>1));
+        @(negedge dut_con.clk_48m);
+        {daisy_input_tb,gpio_drive}=new_value;
+        #1;cv_check({dut_con.daisy_in_raw,dut_con.gpio_in}===old_value,
+                    "pin changes cannot directly change register inputs");
+        @(posedge dut_con.clk_48m);
+        #1;cv_check({dut_con.daisy_in_raw,dut_con.gpio_in}===old_value,
+                    "first sampling stage is not exposed to register reads");
+        @(posedge dut_con.clk_48m);
+        #1;cv_check({dut_con.daisy_in_raw,dut_con.gpio_in}===new_value,
+                    "second sample reaches register inputs");
+    end
+    gpio_drive_enable=0;daisy_input_tb=0;
+endtask
+
 always @(posedge dut_con.clk_48m) if(dut_con.rst_n) begin
     if(dut_con.cfg_go_accept_w) cv_go++;
     if(dut_con.cfg_spi_collision_w) cv_rejected++;
@@ -144,6 +183,7 @@ endtask
 
 task automatic cv_registers();
     reg [15:0] pattern,d;
+    cv_pin_cdc();
     for(integer p=0;p<4;p++) begin
         case(p) 0:pattern=0;1:pattern=16'hffff;2:pattern=16'haaaa;3:pattern=16'h5555;endcase
         cv_write(4,pattern);cv_expect(4,pattern);cv_write(5,~pattern);cv_expect(5,~pattern);
