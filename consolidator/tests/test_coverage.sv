@@ -250,41 +250,72 @@ task automatic cv_registers();
     cv_write(16'hffff,16'hdead);cv_expect(16'hffff,0);cv_expect(4,16'h5555);
 endtask
 
-task automatic cv_identity_ready();
+task automatic cv_identity_ready(input integer block_id);
     reg [15:0] status;
     integer polls;
+    cv_write(16'h61,block_id);
     polls=0;
-    do begin #10000;cv_read(16'h62,status);polls++;end while(status==0 && polls<3000);
-    cv_check(status==16'h15,"startup identity ready within 30 ms");
+    do begin
+        #10000; cv_read(16'h62,status); polls++;
+    end while(status==2 && polls<2000);
+    cv_check(status==1,"identity completed within 20 ms");
 endtask
 
 task automatic cv_identity();
-    reg [15:0] expected,status;
-    integer base_address,length_words,polls;
-    cv_identity_ready();
-    for(integer object_index=0;object_index<3;object_index++) begin
-        base_address=object_index==0 ? 'h200 : object_index==1 ? 'h210 : 'h220;
-        length_words=object_index==0 ? 4 : object_index==1 ? 16 : 32;
-        for(integer i=0;i<length_words;i++) begin
-            if(object_index==0) case(i)
-                0:expected=16'hdead;1:expected=16'hbeef;2:expected=16'hcafe;3:expected=16'hf00d;
-            endcase
-            else expected=16'(((object_index==1 ? 64 : 0)+2*i)*256+(object_index==1 ? 64 : 0)+2*i+1);
-            cv_expect(base_address+i,expected);cv_write(base_address+i,0);cv_expect(base_address+i,expected);
+    integer length_words;
+    reg [15:0] expected;
+    cv_expect(16'h62,0);cv_expect(16'h200,0);
+    for(integer round_index=0;round_index<2;round_index++) begin
+        for(integer block_index=200;block_index<=202;block_index++) begin
+            length_words=block_index==200 ? 32 : block_index==201 ? 4 : 16;
+            cv_identity_ready(block_index);
+            cv_expect(16'h63,block_index);cv_expect(16'h64,2*length_words);
+            for(integer i=0;i<length_words;i++) begin
+                if(block_index==201) case(i)
+                    0:expected=16'hdead;1:expected=16'hbeef;
+                    2:expected=16'hcafe;3:expected=16'hf00d;
+                endcase
+                else expected=16'(((block_index==202 ? 64 : 0)+2*i)*256+
+                                  (block_index==202 ? 64 : 0)+2*i+1);
+                cv_expect(16'h200+i,expected);
+                cv_write(16'h200+i,0);cv_expect(16'h200+i,expected);
+            end
+            cv_expect(16'h200+length_words,0);cv_expect(16'h27f,0);
         end
+        cv_write(16'h61,round_index ? 16'hffff:16'd203);
+        cv_expect(16'h62,4);cv_expect(16'h64,0);cv_expect(16'h200,0);
     end
-    cv_write(16'h61,201);cv_write(16'h62,0);cv_write(16'h63,0);cv_write(16'h64,0);
-    cv_expect(16'h62,16'h15);cv_expect(16'h61,0);cv_expect(16'h63,0);cv_expect(16'h64,0);
-    cv_expect(16'h204,0);cv_expect(16'h240,0);cv_expect(16'h27f,0);
-    cv_check(dut_con.esn_reader.efb_inst.protocol_errors==0,"documented startup EFB sequence");
+    cv_reset(1);cv_expect(16'h62,0);cv_expect(16'h200,0);
+    // A second request cancels an in-flight read and performs bounded cleanup.
+    // Request through USB while the external EFB model refuses its ACK.
+    dut_con.esn_reader.efb_inst.ack_block=1;
+    cv_write(16'h61,200);cv_expect(16'h62,2);
+    cv_write(16'h61,201);
+    dut_con.esn_reader.efb_inst.ack_block=0;
+    begin
+        reg [15:0] status;
+        integer polls;
+        polls=0;
+        do begin #10000;cv_read(16'h62,status);polls++;end while(status==2 && polls<1000);
+        cv_check(status==4,"overlapping identity request reports error after bounded cleanup");
+        cv_expect(16'h200,0);
+    end
+    cv_identity_ready(201);cv_expect(16'h200,16'hdead);
+    cv_check(dut_con.esn_reader.efb_inst.protocol_errors==0,"documented EFB command sequence");
     for(integer fault=0;fault<3;fault++) begin
-        dut_con.esn_reader.efb_inst.object_fail=3'(1<<fault);
-        cv_reset(1);polls=0;
-        do begin #10000;cv_read(16'h62,status);polls++;end while(status==0 && polls<3000);
-        cv_check(status==(16'h15^(3<<(2*fault))),"one object fails; other objects remain valid");
-        cv_expect(fault==0 ? 'h200 : fault==1 ? 'h210 : 'h220,0);
-        dut_con.esn_reader.efb_inst.object_fail=0;
-        cv_reset(1);cv_identity_ready();
+        reg [15:0] status;
+        integer polls;
+        dut_con.esn_reader.efb_inst.ack_block=fault==0;
+        dut_con.esn_reader.efb_inst.tx_block=fault==1;
+        dut_con.esn_reader.efb_inst.rx_block=fault==2;
+        cv_write(16'h61,200);polls=0;
+        do begin #10000;cv_read(16'h62,status);polls++;end while(status[1] && polls<2000);
+        cv_check(status==4,"EFB acknowledgement/TX/RX stall terminates with error");
+        cv_expect(16'h200,0);
+        dut_con.esn_reader.efb_inst.ack_block=0;
+        dut_con.esn_reader.efb_inst.tx_block=0;
+        dut_con.esn_reader.efb_inst.rx_block=0;
+        cv_identity_ready(200);cv_expect(16'h200,16'h0001);
     end
 endtask
 
