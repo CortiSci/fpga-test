@@ -189,16 +189,23 @@ module EFB #(
 
     localparam [63:0] TRACE_ID = `EFB_TRACEID;
 
+    reg [7:0] opcode;
     reg ack_block = 0;
     reg tx_block = 0;
     reg rx_block = 0;
     reg arbitration_lost = 0;
+    integer flash_busy_reads = 0;
+    reg [2:0] object_fail = 0; // serial, digest, signature receive failures
+    integer page_address = 0;
+    integer ready_reads = 0, serial_reads = 0, digest_reads = 0, signature_reads = 0;
+    wire object_rx_fail=(opcode==8'h19 && object_fail[0]) ||
+        (opcode==8'hca && (page_address==4 ? object_fail[1] : object_fail[2]));
+    wire receive_blocked=rx_block || object_rx_fail;
     reg [7:0] ufm [0:95];
     integer init_byte;
     initial for (init_byte=0; init_byte<96; init_byte=init_byte+1)
         ufm[init_byte] = 8'hff; // unprovisioned device, never a valid signature
     reg selected, enabled;
-    reg [7:0] opcode;
     integer tx_count, rx_count;
     reg [23:0] operands;
     integer protocol_errors = 0;
@@ -248,7 +255,7 @@ module EFB #(
             i2c_txdr <= 8'h00;
             i2c_control<=0; i2c_br0<=I2C1_CLK_DIVIDER[7:0]; i2c_br1<=0;
             selected <= 0; enabled <= 0; opcode <= 0;
-            tx_count <= 0; rx_count <= 0; operands <= 0;
+            tx_count <= 0; rx_count <= 0; operands <= 0; page_address<=0;
         end else begin
             WBACKO <= WBCYCI & WBSTBI & ~WBACKO & ~ack_block;
             if (WBCYCI & WBSTBI & ~WBACKO & ~ack_block) begin
@@ -263,14 +270,20 @@ module EFB #(
                                 tx_count <= 0; rx_count <= 0; operands <= 0;
                             end else if (selected) begin
                                 case(opcode)
-                                    8'h19: if(tx_count!=4 || rx_count!=8 || operands!=0) protocol_errors=protocol_errors+1;
+                                    8'h19: if(tx_count!=4 || (rx_count!=8 && !receive_blocked) || operands!=0) protocol_errors=protocol_errors+1;
                                     8'h74: begin
                                         if(tx_count!=4 || operands!=24'h080000) protocol_errors=protocol_errors+1;
                                         enabled<=1;
                                     end
                                     8'h47: if(!enabled || tx_count!=4 || operands!=0) protocol_errors=protocol_errors+1;
-                                    8'hca: if(!enabled || tx_count!=4 || operands!=24'h100007 || rx_count!=112)
-                                        protocol_errors=protocol_errors+1;
+                                    8'hb4: begin
+                                        if(!enabled || tx_count!=8 || (operands!=0 && operands!=4)) protocol_errors=protocol_errors+1;
+                                        page_address<=operands[13:0];
+                                    end
+                                    8'hf0: if(tx_count!=4 || rx_count!=1 || operands!=0) protocol_errors=protocol_errors+1;
+                                    8'hca: if(!enabled || tx_count!=4 ||
+                                        (operands!=24'h100003 && operands!=24'h100005) ||
+                                        (rx_count!=16*operands[13:0] && !receive_blocked)) protocol_errors=protocol_errors+1;
                                     8'h26: begin enabled<=0; disabled_count=disabled_count+1; end
                                     8'hff: bypass_count=bypass_count+1;
                                     default: protocol_errors=protocol_errors+1;
@@ -279,7 +292,14 @@ module EFB #(
                         end
                         8'h71: begin
                             if (!selected || tx_block) protocol_errors=protocol_errors+1;
-                            if(tx_count==0) opcode<=wbdati_bus;
+                            if(tx_count==0) begin
+                                opcode<=wbdati_bus;
+                                if(wbdati_bus==8'h19) serial_reads=serial_reads+1;
+                                if(wbdati_bus==8'hca) begin
+                                    if(page_address==4) digest_reads=digest_reads+1;
+                                    else signature_reads=signature_reads+1;
+                                end
+                            end
                             else begin operands<={operands[15:0],wbdati_bus};end
                             tx_count<=tx_count+1;
                         end
@@ -301,13 +321,18 @@ module EFB #(
                         8'h43: wbdato_r <= i2c_br1;
                         WB_I2C_SR: wbdato_r <= {!i2c_tip,i2c_busy,i2c_nack,2'b0,!i2c_tip,2'b0};
                         WB_I2C_RXDR: wbdato_r <= i2c_rxdr;
-                        8'h72: wbdato_r <= {selected & ~arbitration_lost,1'b0,~tx_block,tx_block,rx_block,3'b0};
+                        8'h72: wbdato_r <= {selected & ~arbitration_lost,1'b0,~tx_block,tx_block,receive_blocked,3'b0};
                         8'h73: begin
-                            if(!selected || rx_block) protocol_errors=protocol_errors+1;
-                            if(opcode==8'h19 && tx_count==4 && rx_count<8)
+                            if(!selected || receive_blocked) protocol_errors=protocol_errors+1;
+                            if(opcode==8'hf0 && tx_count==4 && rx_count==0) begin
+                                wbdato_r<=flash_busy_reads>0 ? 8'h80 : 0;
+                                ready_reads=ready_reads+1;
+                                if(flash_busy_reads>0) flash_busy_reads=flash_busy_reads-1;
+                            end
+                            else if(opcode==8'h19 && tx_count==4 && rx_count<8)
                                 wbdato_r<=TRACE_ID[63-rx_count*8 -: 8];
-                            else if(opcode==8'hca && tx_count==4 && enabled && rx_count<112)
-                                wbdato_r <= rx_count<16 ? 8'ha5 : ufm[rx_count-16];
+                            else if(opcode==8'hca && tx_count==4 && enabled && rx_count<16*operands[13:0])
+                                wbdato_r <= rx_count<16 ? 8'ha5 : ufm[page_address*16+rx_count-16];
                             else begin wbdato_r<=0; protocol_errors=protocol_errors+1; end
                             rx_count<=rx_count+1;
                         end
