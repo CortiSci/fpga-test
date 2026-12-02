@@ -289,6 +289,26 @@ task automatic cv_usb_pressure();
     u_ft600q.set_txe_drain_limit(0,2048);
     cv_frame(0);cv_frame(0);cv_frame(1);
     cv_reset(0);cv_expect(16'h58,0);
+    // Control replies bypass telemetry's almost-full reservation. Fill the
+    // actual TX FIFO with legal commands while the host refuses all reads.
+    u_ft600q.set_txe_backpressure(1);
+    for(integer i=0;i<540;i++) begin
+        while(u_ft600q.rx_count()>=248) @(negedge usb_fifo_clk);
+        u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),4,16'h9000+i);
+        // Host refill can arrive between USB clocks while RXF_N is high.
+        #100;
+    end
+    #100000;
+    cv_check(dut_con.cdc_tx_full,"legal replies fill the production TX FIFO");
+    cv_check(!dut_con.ctrl_tx_ready,"full response FIFO stalls the command writer");
+    #10000;
+    u_ft600q.set_txe_backpressure(0);
+    for(integer i=0;i<540;i++) begin
+        cv_response(flags_wr(),4,d);
+        cv_check(d==16'h9000+i,"full FIFO preserves every command reply exactly once");
+    end
+    cv_expect(4,16'h921b);
+    cv_check(!dut_con.cdc_tx_full,"full response FIFO drains and recovers");
 endtask
 
 task automatic cv_fault_overlap();

@@ -231,13 +231,16 @@ module ft600q_tlm #(
                 begin : rxf_count_la
                     int count_after;
                     logic gap_now;
-                    gap_now = (rxf_words_per_pkt > 0) && !oe_n && !rd_n && rx_count() > 0 &&
+                    gap_now = (rxf_words_per_pkt > 0) && !rxf_n && !oe_n && !rd_n && rx_count() > 0 &&
                               (rxf_words_delivered + 1 >= rxf_words_per_pkt);
                     count_after = rx_count() -
-                                  ((!oe_n && !rd_n && rx_count() > 0) ? 1 : 0);
+                                  ((!rxf_n && !oe_n && !rd_n && rx_count() > 0) ? 1 : 0);
                     rxf_n <= (count_after == 0 || gap_now) ? 1'b1 : 1'b0;
 
-                if (!oe_n && !rd_n && rx_count() > 0) begin
+                // Enqueuing on the host does not offer a word at the pins
+                // until registered RXF_N goes low. Never dequeue a newly
+                // refilled queue while that public flag still says empty.
+                if (!rxf_n && !oe_n && !rd_n && rx_count() > 0) begin
                     // RD phase: advance pointer and immediately load the NEXT
                     // word into d_drive so usb_d_pipe (1-cycle pipeline in the
                     // FPGA) sees each word exactly one cycle after it is needed.
@@ -261,7 +264,7 @@ module ft600q_tlm #(
                             rxf_words_delivered <= rxf_words_delivered + 1;
                         end
                     end
-                end else if (!oe_n && rd_n && rx_count() > 0) begin
+                end else if (!oe_n && (rd_n || rxf_n) && rx_count() > 0) begin
                     // OE phase: pre-drive the head word without consuming it.
                     // Real FT600Q places D[0] on the bus as soon as OE_N asserts
                     // (before RD_N goes low), so the FPGA's usb_d_pipe register
