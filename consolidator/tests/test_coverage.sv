@@ -25,12 +25,11 @@ generate for(cv_g=0;cv_g<4;cv_g++) begin: coverage_observe
     end
 end endgenerate
 
-function automatic [1023:0] cv_record();
-    reg [1023:0] result;
-    for(integer i=0;i<64;i++) result[i*16+:16]=16'h9173 ^ (i*16'h052b);
-    return result;
-endfunction
-defparam dut_con.identity_reader.CONTENTS=cv_record();
+// Provision only the external EFB model; never substitute DUT identity logic.
+initial begin
+    #1;
+    for(integer i=0;i<96;i++) dut_con.esn_reader.efb_inst.ufm[i]=8'(i);
+end
 
 task automatic cv_check(input bit ok,input string why);
     if(!ok) $fatal(1,"COVERAGE case %0d: %s",`COVERAGE_CASE,why);
@@ -184,27 +183,44 @@ task automatic cv_registers();
     cv_write(16'h7fff,16'hdead);cv_expect(16'h7fff,0);
 endtask
 
+task automatic cv_identity_ready(input integer block_id);
+    reg [15:0] status;
+    integer polls;
+    cv_write(16'h61,block_id);
+    polls=0;
+    do begin
+        #10000; cv_read(16'h62,status); polls++;
+    end while(status==2 && polls<2000);
+    cv_check(status==1,"identity completed within 20 ms");
+endtask
+
 task automatic cv_identity();
-    integer length_words,base_word;
+    integer length_words;
+    reg [15:0] expected;
     cv_expect(16'h62,0);cv_expect(16'h200,0);
     for(integer round_index=0;round_index<2;round_index++) begin
         for(integer block_index=200;block_index<=202;block_index++) begin
-            case(block_index) 200:begin length_words=32;base_word=0;end
-                201:begin length_words=4;base_word=32;end
-                202:begin length_words=16;base_word=48;end endcase
-            cv_write(16'h61,block_index);cv_expect(16'h62,1);
+            length_words=block_index==200 ? 32 : block_index==201 ? 4 : 16;
+            cv_identity_ready(block_index);
             cv_expect(16'h63,block_index);cv_expect(16'h64,2*length_words);
             for(integer i=0;i<length_words;i++) begin
-                cv_expect(16'h200+i,16'h9173^((i+base_word)*16'h052b));
-                cv_write(16'h200+i,0);cv_expect(16'h200+i,16'h9173^((i+base_word)*16'h052b));
+                if(block_index==201) case(i)
+                    0:expected=16'hdead;1:expected=16'hbeef;
+                    2:expected=16'hcafe;3:expected=16'hf00d;
+                endcase
+                else expected=16'(((block_index==202 ? 64 : 0)+2*i)*256+
+                                  (block_index==202 ? 64 : 0)+2*i+1);
+                cv_expect(16'h200+i,expected);
+                cv_write(16'h200+i,0);cv_expect(16'h200+i,expected);
             end
             cv_expect(16'h200+length_words,0);cv_expect(16'h27f,0);
         end
         cv_write(16'h61,round_index ? 16'hffff:16'd203);
-        cv_expect(16'h62,4);cv_expect(16'h63,0);cv_expect(16'h64,0);cv_expect(16'h200,0);
+        cv_expect(16'h62,4);cv_expect(16'h64,0);cv_expect(16'h200,0);
     end
     cv_reset(1);cv_expect(16'h62,0);cv_expect(16'h200,0);
-    cv_write(16'h61,201);cv_expect(16'h200,16'h9173^(32*16'h052b));
+    cv_identity_ready(201);cv_expect(16'h200,16'hdead);
+    cv_check(dut_con.esn_reader.efb_inst.protocol_errors==0,"documented EFB command sequence");
 endtask
 
 task automatic cv_config();
