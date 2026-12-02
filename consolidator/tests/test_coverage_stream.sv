@@ -230,6 +230,14 @@ task automatic cv_counters();
         cv_check(dut_con.usb_rx_words_r===expected_rx,"RX count matches accepted commands");
     end
     cv_check(expected_stall<8'hfe,"8-bit stall counter rollover reached");
-    u_ft600q.set_txe_backpressure(0);cv_frame(0);cv_frame(0);
+    u_ft600q.set_txe_backpressure(0);
+    wait(!dut_con.usb_dbg_s1[6] && dut_con.cdc_tx_almost_full);
+    // Place the divider at its boundary; do not alter USB readiness or the FIFO.
+    @(negedge dut_con.clk_48m);dut_con.frame_ctr.div=19999;
+    wait(dut_con.tick_2k5_w);
+    expected_stall=dut_con.usb_txe_stall_r;
+    @(posedge dut_con.clk_48m);#1;
+    cv_check(dut_con.usb_txe_stall_r==expected_stall,"ready USB with backlog is not counted as a stall");
+    cv_frame(0);cv_frame(0);
     cv_read(16'h5d,d);cv_check(d[15:8]==0,"stall register zero extension");
 endtask

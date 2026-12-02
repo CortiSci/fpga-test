@@ -178,6 +178,7 @@ task automatic cv_registers();
     for(integer a=6;a<=9;a++) begin cv_read(a,d);cv_write(a,~d);cv_expect(a,d);end
     for(integer a=16'h34;a<=16'h36;a++) cv_expect(a,0);
     cv_expect(16'h12,9);cv_expect(16'h5c,0);
+    cv_read(16'h55,d);cv_check(d[15:13]==0,"timestamp high reserved bits");
     cv_read(16'h58,d);cv_check(d[15:4]==0,"fault register reserved bits");
     cv_read(16'h5f,d);cv_check(d[7:6]==0,"USB status reserved bits");
     cv_write(16'h7fff,16'hdead);cv_expect(16'h7fff,0);
