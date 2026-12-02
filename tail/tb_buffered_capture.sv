@@ -8,7 +8,7 @@ module tb_buffered_capture;
     integer passes=0;
     always #5 wc=~wc;
     always #3 rc=~rc;
-    tail_buffered_capture dut(rst_n,wc,data,frame,impedance,lane,drops,
+    tail_buffered_capture #(.BANKS(3)) dut(rst_n,wc,data,frame,impedance,lane,drops,
                               rc,take,available,result,seq,last);
     task check(input bit ok,input string name);
         if (!ok) $fatal(1,"FAIL: %s",name);
@@ -56,11 +56,11 @@ module tb_buffered_capture;
     endtask
     initial begin
         reset_mode(0,0);
-        send(1,1024); send(2,1024); send(3,1024);
+        send(1,1024); send(2,1024); send(3,1024); send(4,1024);
         check(drops==1,"full buffer loses only new sweep");
-        receive(1,0); receive(2,1);
+        receive(1,0); receive(2,1); receive(3,2);
         repeat(5) @(negedge wc);
-        send(4,1024); receive(4,3);
+        send(5,1024); receive(5,4);
         for(integer selected=0;selected<2;selected++) begin
             reset_mode(1,selected);
             // Start from an arbitrary decimation phase; a frame must re-anchor T0.
@@ -68,6 +68,20 @@ module tb_buffered_capture;
             send(5,1024); receive(5,0);
             send(6,1024); receive(6,1);
             check(drops==0,"wide frame pulse does not split impedance pairing");
+            reset_mode(1,selected);
+            send(9,650); // complete first sweep, only 276 clocks of second
+            check(!available,"incomplete second impedance sweep not published");
+            send(10,1024);receive(10,1);
+            check(drops==1,"early frame abandons incomplete second sweep");
+            reset_mode(1,selected);
+            // A late second frame is not a consecutive pair of 1024 clocks.
+            for(integer i=0;i<1030;i++) begin
+                @(negedge wc);frame=(i<2);data=sample(11,i);
+            end
+            @(negedge wc);frame=0;
+            check(!available,"late second frame cannot publish a partial pair");
+            send(12,1024);receive(12,1);
+            check(drops==1,"late frame abandons partial pair and recovers ordering");
         end
         reset_mode(0,0);
         send(7,300);

@@ -10,9 +10,10 @@ module tb_asic_transaction;
     reg clock_enabled=1;
     always #24.414 clk=clock_enabled ? ~clk : 0;
     assign mi=edges<24 ? reply[23-edges] : 0;
-    tail_asic_transaction #(.CONTROL_REGISTERS(1)) dut(.clk(clk),.rst_n(rst),.fault(fault),.blocked(blocked),
+    tail_asic_transaction #(.CONTROL_REGISTERS(1),.CURRENT_SENSE(1)) dut(.clk(clk),.rst_n(rst),.fault(fault),.blocked(blocked),
         .sclk(sclk),.ss_n(ss),.mosi(mosi),.asic_miso(mi),.selected(selected),
-        .pending(pending),.response(response),.asic_sclk(aclk),.asic_mosi(am),.asic_ss_n(cs));
+        .pending(pending),.response(response),.asic_sclk(aclk),.asic_mosi(am),.asic_ss_n(cs),
+        .current_status(8'b0),.current_result(8'b0));
     task check(input bit ok,input string name);
         if(!ok) $fatal(1,"FAIL: %s",name); passes++;
     endtask
@@ -47,8 +48,14 @@ module tb_asic_transaction;
     endtask
     initial begin
         rst=1;#1;rst=0;#100;rst=1;
+        for(integer index=1;index<5;index++) begin
+            read(8'(index),stat);check(stat==0,"uncompleted or invalid echo index is empty");
+        end
         expected=24'ha56c93;submit(0,expected);
         check(pending,"request pending immediately");
+        for(integer index=1;index<4;index++) begin
+            read(8'(index),stat);check(stat==0,"pending transaction cannot expose stale echo");
+        end
         // No further host edges: execution must nevertheless finish.
         #39000;check(transactions==1 && cs==3 && !aclk,"autonomous bounded completion with host stopped");
         read(0,stat);check(stat==2,"completed result status");
