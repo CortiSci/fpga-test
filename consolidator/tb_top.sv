@@ -19,6 +19,9 @@ module tb_top;
     logic usb_fifo_clk;  // 66 MHz source-synchronous from FT600Q
     logic devrst_n;
     logic faultn_tb;
+    logic programn_tb = 1;
+    logic daisy_input_tb = 0;
+    logic [1:0] gpio_drive = 0, gpio_drive_enable = 0;
     wire usb_reset_n;
     logic usb_reference_enabled = 1'b1;
 
@@ -50,6 +53,8 @@ module tb_top;
     wire        usb_fifo_oe_n;
     wire        usb_fifo_siwu_n;
     wire [1:0]  usb_gpio;
+    assign usb_gpio[0] = gpio_drive_enable[0] ? gpio_drive[0] : 1'bz;
+    assign usb_gpio[1] = gpio_drive_enable[1] ? gpio_drive[1] : 1'bz;
 
     // =========================================================================
     // Consolidator ↔ Tail FPGA SPI buses (4 channels)
@@ -61,6 +66,8 @@ module tb_top;
     // DUT override and preserves the V2 input boundary for ch1..ch3.
     tri0 [3:0] spi_miso_t2c;
     wire [3:0] spi_miso_b2c;
+    logic [3:0] link_flip = 0, link_silent = 0, link_clock_stop = 0;
+    wire [3:0] spi_miso_test = (spi_miso_b2c ^ link_flip) & ~link_silent;
     wire [3:0] spi_ss_c2t;
     wire [3:0] spi_sclk_t2b;
     wire [3:0] spi_mosi_t2b;
@@ -104,12 +111,12 @@ module tb_top;
     consolidator_top dut_con (
         .MCLK_20_48M_FPGA  (mclk_con),
         .DEVRST_N          (devrst_n),
-        .PROGRAMN          (1'b1),
+        .PROGRAMN          (programn_tb),
 
         .LEDn_0            (),
         .FAULTN            (faultn_board),
 
-        .DaisyChain_input0  (1'b0),
+        .DaisyChain_input0  (daisy_input_tb),
         .DaisyChain_output0 (),
 
         .USB_FIFO_CLK      (usb_fifo_clk),
@@ -125,22 +132,22 @@ module tb_top;
         .USB_GPIO          (usb_gpio),
 
         // Active SPI channels: LEG5=ch0, LEG6=ch1, LEG7=ch2, LEG8=ch3
-        .SPI_MISO_LEG5     (spi_miso_b2c[0]),
+        .SPI_MISO_LEG5     (spi_miso_test[0]),
         .SPI_MOSI_LEG5     (spi_mosi_c2t[0]),
         .SPI_SCLK_LEG5     (spi_sclk_c2t[0]),
         .SPI_SS_LEG5       (spi_ss_c2t[0]),
 
-        .SPI_MISO_LEG6     (spi_miso_b2c[1]),
+        .SPI_MISO_LEG6     (spi_miso_test[1]),
         .SPI_MOSI_LEG6     (spi_mosi_c2t[1]),
         .SPI_SCLK_LEG6     (spi_sclk_c2t[1]),
         .SPI_SS_LEG6       (spi_ss_c2t[1]),
 
-        .SPI_MISO_LEG7     (spi_miso_b2c[2]),
+        .SPI_MISO_LEG7     (spi_miso_test[2]),
         .SPI_MOSI_LEG7     (spi_mosi_c2t[2]),
         .SPI_SCLK_LEG7     (spi_sclk_c2t[2]),
         .SPI_SS_LEG7       (spi_ss_c2t[2]),
 
-        .SPI_MISO_LEG8     (spi_miso_b2c[3]),
+        .SPI_MISO_LEG8     (spi_miso_test[3]),
         .SPI_MOSI_LEG8     (spi_mosi_c2t[3]),
         .SPI_SCLK_LEG8     (spi_sclk_c2t[3]),
         .SPI_SS_LEG8       (spi_ss_c2t[3])
@@ -200,7 +207,7 @@ module tb_top;
 
                 .FPGA_SPI_MOSI          (spi_mosi_t2b[ch]),
                 .FPGA_SPI_MISO          (spi_miso_t2c[ch]),
-                .FPGA_SPI_SCLK          (spi_sclk_t2b[ch]),
+                .FPGA_SPI_SCLK          (spi_sclk_t2b[ch] & ~link_clock_stop[ch]),
                 .FPGA_SPI_SS            (spi_ss_t2b[ch]),
 
                 .MCLK_EN                (mclk_en_w),
@@ -303,10 +310,12 @@ module tb_top;
     `include "tests/test_ber_stream.sv"
     `include "tests/test_pll_loss.sv"
     `include "tests/test_local_asic.sv"
+    `include "tests/test_coverage.sv"
 
     // =========================================================================
     // Main test sequence (default — runs when no other define selects a suite)
     // =========================================================================
+`ifndef RUN_COVERAGE
 `ifndef RUN_LOCAL_ASIC
 `ifndef RUN_SPI_PING
 `ifndef RUN_ACED
@@ -378,6 +387,7 @@ module tb_top;
 `endif  // !RUN_ACED
 `endif  // !RUN_SPI_PING
 `endif  // !RUN_LOCAL_ASIC
+`endif  // !RUN_COVERAGE
 
     // =========================================================================
     // SA-ACED streaming test sequence (compiled with +define+RUN_ACED)

@@ -53,6 +53,7 @@ module ft600q_tlm #(
     // RX queue: words the testbench wants the FPGA to receive (host → FPGA)
     // -------------------------------------------------------------------------
     reg [15:0] rx_queue [0:255];
+    reg [1:0] rx_byte_enables [0:255];
     int        rx_wr_ptr = 0;
     int        rx_rd_ptr = 0;
     function automatic int rx_count();
@@ -247,7 +248,8 @@ module ft600q_tlm #(
                     d_drive   <= (rx_count() > 1 && !gap_now)
                                     ? rx_queue[(rx_rd_ptr[7:0] + 1'b1)]
                                     : 16'h0;
-                    be_drive  <= 2'b11;
+                    be_drive  <= (rx_count() > 1 && !gap_now)
+                                    ? rx_byte_enables[(rx_rd_ptr[7:0] + 1'b1)] : 2'b00;
                     drive_d   <= 1'b1;
 
                     // §2.2: track words delivered; start gap when packet boundary reached
@@ -265,7 +267,7 @@ module ft600q_tlm #(
                     // (before RD_N goes low), so the FPGA's usb_d_pipe register
                     // captures a valid first word rather than Z.
                     d_drive  <= rx_queue[rx_rd_ptr[7:0]];
-                    be_drive <= 2'b11;
+                    be_drive <= rx_byte_enables[rx_rd_ptr[7:0]];
                     drive_d  <= 1'b1;
                 end else if (oe_n) begin
                     drive_d <= 1'b0;
@@ -292,7 +294,8 @@ module ft600q_tlm #(
             if (c < 0) c = 0;
             bp_rate_credit <= c;
             if (c < 1000)             bp_rate_block <= 1'b1;
-            else if (c >= 256 * 1000) bp_rate_block <= 1'b0;
+            else if (c >= ((bp_rate_burst < 256) ? bp_rate_burst : 256) * 1000)
+                bp_rate_block <= 1'b0;
         end
     end
 
@@ -461,7 +464,13 @@ module ft600q_tlm #(
     // =========================================================================
 
     task automatic send_word(input logic [15:0] word);
+        send_beat(word, 2'b11);
+    endtask
+
+    task automatic send_beat(input logic [15:0] word, input logic [1:0] enables);
+        if (rx_count() >= 256) $fatal(1, "host RX queue overflow");
         rx_queue[rx_wr_ptr[7:0]] = word;
+        rx_byte_enables[rx_wr_ptr[7:0]] = enables;
         rx_wr_ptr = rx_wr_ptr + 1;
     endtask
 

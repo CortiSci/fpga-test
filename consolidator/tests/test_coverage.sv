@@ -1,0 +1,272 @@
+// Directed board-boundary regressions. No DUT state is forced to hit an FSM bin.
+// Counter boundary tests deposit a starting value, then check real clock edges.
+`ifdef RUN_COVERAGE
+integer cv_checks=0, cv_faults=0, cv_parity_count=0;
+reg [15:0] cv_fault_bits=0;
+integer cv_go=0, cv_rejected=0, cv_rx_stalls=0, cv_spi_starts=0;
+integer cv_events[0:3],cv_bad_headers[0:3],cv_resyncs[0:3];
+wire [2:0] cv_link_state[0:3];
+wire [3:0] cv_link_bit[0:3];
+wire [3:0] cv_link_header;
+wire [3:0] cv_admitted={dut_con.engine.phase_locked_3,dut_con.engine.phase_locked_2,
+                      dut_con.engine.phase_locked_1,dut_con.engine.phase_locked_0};
+genvar cv_g;
+generate for(cv_g=0;cv_g<4;cv_g++) begin: coverage_observe
+    assign cv_link_state[cv_g]=dut_con.ch_gen[cv_g].strm.state;
+    assign cv_link_bit[cv_g]=dut_con.ch_gen[cv_g].strm.bit_count;
+    assign cv_link_header[cv_g]=dut_con.ch_gen[cv_g].strm.header;
+    initial begin cv_events[cv_g]=0;cv_bad_headers[cv_g]=0;cv_resyncs[cv_g]=0;end
+    always @(posedge dut_con.clk_48m) begin
+        if(dut_con.strm_par_err_flag_w[cv_g]) cv_events[cv_g]++;
+        if(dut_con.eng_leg_resync_w[cv_g]) cv_resyncs[cv_g]++;
+        if(dut_con.ch_gen[cv_g].strm.state==3 && dut_con.ch_gen[cv_g].strm.header &&
+           dut_con.ch_gen[cv_g].strm.parity==dut_con.ch_gen[cv_g].strm.miso_q &&
+           dut_con.ch_gen[cv_g].strm.shift_word[15:1]!=15'h2d6b) cv_bad_headers[cv_g]++;
+    end
+end endgenerate
+
+function automatic [1023:0] cv_record();
+    reg [1023:0] result;
+    for(integer i=0;i<64;i++) result[i*16+:16]=16'h9173 ^ (i*16'h052b);
+    return result;
+endfunction
+defparam dut_con.identity_reader.CONTENTS=cv_record();
+
+task automatic cv_check(input bit ok,input string why);
+    if(!ok) $fatal(1,"COVERAGE case %0d: %s",`COVERAGE_CASE,why);
+    cv_checks++;
+endtask
+
+always @(posedge dut_con.clk_48m) if(dut_con.rst_n) begin
+    if(dut_con.cfg_go_accept_w) cv_go++;
+    if(dut_con.cfg_spi_collision_w) cv_rejected++;
+    if(dut_con.cfg_spi_start) cv_spi_starts++;
+end
+always @(posedge usb_fifo_clk)
+    if(dut_con.rst_n && !dut_con.fsm_rx_ready) cv_rx_stalls++;
+
+task automatic cv_response(input [15:0] expected_flags,input [15:0] address,output reg [15:0] value);
+    reg [15:0] m,f,a,d;
+    begin: response_loop
+        for(integer n=0;n<4096;n++) begin
+            u_ft600q.wait_response_frame_typed(m,f,a,d);
+            cv_check(m===16'h55aa,"response magic");
+            if(f==16'hffff) begin
+                cv_faults++; cv_fault_bits=cv_fault_bits|a; cv_parity_count+=d;
+            end else begin
+                cv_check(f===expected_flags && a===address,$sformatf("response identity got %h/%h expected %h/%h",f,a,expected_flags,address));
+                value=d; disable response_loop;
+            end
+        end
+        $fatal(1,"too many fault responses");
+    end
+endtask
+task automatic cv_write(input [15:0] address,input [15:0] value);
+    reg [15:0] d;
+    u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),address,value);
+    cv_response(flags_wr(),address,d);
+    cv_check(d===value,"write echo");
+endtask
+task automatic cv_read(input [15:0] address,output reg [15:0] value);
+    u_ft600q.send_command_frame(CMD_MAGIC,flags_rd(),address,0);
+    cv_response(flags_rd(),address,value);
+endtask
+task automatic cv_expect(input [15:0] address,input [15:0] expected);
+    reg [15:0] d;
+    cv_read(address,d);
+    cv_check(d===expected,$sformatf("register %04h got %04h expected %04h",address,d,expected));
+endtask
+
+// Full external reset also abandons the host's in-flight USB transfer and parser.
+task automatic cv_reset(input bit use_programn);
+    @(negedge dut_con.clk_48m);
+    if(use_programn) programn_tb=0; else devrst_n=0;
+    #100;
+    cv_check(usb_reset_n===0,"reset reaches FT600");
+    u_ft600q.rx_wr_ptr=0; u_ft600q.rx_rd_ptr=0;
+    u_ft600q.ctrl_wr_ptr=0; u_ft600q.ctrl_rd_ptr=0;
+    u_ft600q.telem_wr_ptr=0; u_ft600q.telem_rd_ptr=0;
+    u_ft600q.tx_rd_ptr=0;
+    u_ft600q.set_txe_backpressure(0);
+    link_flip=0;link_silent=0;link_clock_stop=0;faultn_tb=1;
+    #500; programn_tb=1; devrst_n=1;
+    wait(dut_con.rst_n); #1000;
+    cv_expect(16'h0140,0);
+    cv_check(dut_con.engine.state==0,"reset leaves telemetry idle");
+endtask
+
+task automatic cv_tail_write(input integer ch,input [7:0] opcode,input [7:0] value);
+    reg [15:0] d;
+    cv_write(16'h0030,{opcode,value});
+    cv_write(16'h0031,16'h004c|ch);
+    #40000;
+    cv_read(16'h0031,d);cv_check(!d[3],"tail write completed");
+endtask
+task automatic cv_start();
+    cv_write(16'h0002,15);cv_write(16'h0060,1);
+    for(integer ch=0;ch<4;ch++) begin
+        cv_tail_write(ch,8'h01,8'h11);
+        cv_tail_write(ch,8'h06,8'h01);
+        cv_tail_write(ch,8'h02,8'h01);
+    end
+    cv_write(16'h0060,0);cv_write(16'h0140,15);
+endtask
+
+function automatic [31:0] cv_crc_word(input [31:0] previous,input [15:0] word_value);
+    reg [31:0] c;
+    c=previous;
+    // Wire CRC is reflected, high byte then low byte.
+    for(integer b=0;b<16;b++) c=(c>>1) ^ ((c[0]^word_value[b^8]) ? 32'hedb88320:0);
+    return c;
+endfunction
+task automatic cv_frame(input bit require_clean);
+    reg [15:0] hdr,ph;
+    reg [31:0] crc;
+    reg [15:0] last_word;
+    u_ft600q.wait_telemetry_frame_v3_typed(hdr);
+    cv_check(hdr==1,"telemetry header");
+    crc=cv_crc_word(32'hffffffff,hdr);
+    crc=cv_crc_word(crc,u_ft600q.v3_count_lo);crc=cv_crc_word(crc,u_ft600q.v3_count_hi);
+    for(integer i=0;i<4096;i++) crc=cv_crc_word(crc,u_ft600q.v3_data[i]);
+    for(integer ch=0;ch<4;ch++) crc=cv_crc_word(crc,u_ft600q.v3_phase[ch]);
+    cv_check({u_ft600q.v3_crc[0],u_ft600q.v3_crc[1]}==~crc,"CRC protects header, timestamp, payload and status");
+    for(integer ch=0;ch<4;ch++) begin
+        ph=u_ft600q.v3_phase[ch];
+        if(require_clean) cv_check(!ph[14]&&!ph[12]&&ph[9:0]!=1023,$sformatf("LEG%0d available: %h",ch+5,ph));
+        if(!ph[14]&&!ph[12]&&ph[9:0]!=1023) begin
+            last_word=u_ft600q.v3_data[ch];
+            for(integer i=1;i<1024;i++) begin
+                cv_check(u_ft600q.v3_data[4*i+ch]===16'(last_word+1),$sformatf("LEG%0d ordered counter word %0d",ch+5,i));
+                last_word=u_ft600q.v3_data[4*i+ch];
+            end
+        end
+    end
+endtask
+
+task automatic cv_registers();
+    reg [15:0] pattern,d;
+    for(integer p=0;p<4;p++) begin
+        case(p) 0:pattern=0;1:pattern=16'hffff;2:pattern=16'haaaa;3:pattern=16'h5555;endcase
+        cv_write(4,pattern);cv_expect(4,pattern);cv_write(5,~pattern);cv_expect(5,~pattern);
+        cv_write(2,pattern);cv_expect(2,pattern&15);
+        cv_write(3,pattern);cv_expect(3,pattern&1);
+        cv_check(dut_con.LEDn_0===~pattern[0],"active-low LED");
+        daisy_input_tb=pattern[1];cv_write(16'h10,pattern);cv_expect(16'h10,pattern&3);
+        cv_check(dut_con.DaisyChain_output0===pattern[0],"daisy output");
+        cv_write(16'h30,pattern);cv_expect(16'h30,pattern);
+        cv_write(16'h32,pattern);cv_expect(16'h32,pattern);
+        cv_write(16'h33,~pattern);cv_expect(16'h33,~pattern);
+        cv_write(16'h60,pattern);cv_expect(16'h60,pattern&63);
+    end
+    for(integer oe=0;oe<4;oe++) for(integer value=0;value<4;value++) begin
+        gpio_drive_enable=0;cv_write(16'h11,(oe<<2)|value);
+        #100;for(integer b=0;b<2;b++)
+            cv_check(usb_gpio[b]===(oe[b] ? value[b]:1'bz),"GPIO output enable/high impedance");
+        gpio_drive_enable=~oe[1:0];gpio_drive=~value[1:0];
+        #100;cv_expect(16'h11,(oe<<2)|((value&oe)|((~value)&(~oe)&3)));
+    end
+    gpio_drive_enable=0;cv_write(16'h11,0);cv_write(2,0);
+    for(integer ch=0;ch<4;ch++) begin
+        cv_write(16'h100+16*ch,3);cv_expect(16'h100+16*ch,1);
+        cv_check(dut_con.ch_local_rst==0,"local-reset strobe clears");
+        cv_expect(16'h101+16*ch,1);cv_expect(16'h102+16*ch,0);
+        cv_write(16'h100+16*ch,0);cv_expect(16'h100+16*ch,0);
+    end
+    cv_write(16'h140,15);cv_expect(16'h140,15);cv_write(16'h140,0);
+    cv_write(16'h52,1);cv_read(16'h53,d);cv_check(d[2],"watchdog enable");
+    cv_write(16'h52,0);cv_read(16'h53,d);cv_check(d[2],"zero pet does not disable watchdog");
+    cv_check(!dut_con.wd_pet_w,"watchdog pet strobe clears");
+    for(integer a=6;a<=9;a++) begin cv_read(a,d);cv_write(a,~d);cv_expect(a,d);end
+    for(integer a=16'h34;a<=16'h36;a++) cv_expect(a,0);
+    cv_expect(16'h12,9);cv_expect(16'h5c,0);
+    cv_read(16'h58,d);cv_check(d[15:4]==0,"fault register reserved bits");
+    cv_read(16'h5f,d);cv_check(d[7:6]==0,"USB status reserved bits");
+    cv_write(16'h7fff,16'hdead);cv_expect(16'h7fff,0);
+endtask
+
+task automatic cv_identity();
+    integer length_words,base_word;
+    cv_expect(16'h62,0);cv_expect(16'h200,0);
+    for(integer round_index=0;round_index<2;round_index++) begin
+        for(integer block_index=200;block_index<=202;block_index++) begin
+            case(block_index) 200:begin length_words=32;base_word=0;end
+                201:begin length_words=4;base_word=32;end
+                202:begin length_words=16;base_word=48;end endcase
+            cv_write(16'h61,block_index);cv_expect(16'h62,1);
+            cv_expect(16'h63,block_index);cv_expect(16'h64,2*length_words);
+            for(integer i=0;i<length_words;i++) begin
+                cv_expect(16'h200+i,16'h9173^((i+base_word)*16'h052b));
+                cv_write(16'h200+i,0);cv_expect(16'h200+i,16'h9173^((i+base_word)*16'h052b));
+            end
+            cv_expect(16'h200+length_words,0);cv_expect(16'h27f,0);
+        end
+        cv_write(16'h61,round_index ? 16'hffff:16'd203);
+        cv_expect(16'h62,4);cv_expect(16'h63,0);cv_expect(16'h64,0);cv_expect(16'h200,0);
+    end
+    cv_reset(1);cv_expect(16'h62,0);cv_expect(16'h200,0);
+    cv_write(16'h61,201);cv_expect(16'h200,16'h9173^(32*16'h052b));
+endtask
+
+task automatic cv_config();
+    integer before_go,before_reject,before_spi,divider;
+    bit rejected;
+    reg [15:0] d;
+    for(integer running=0;running<2;running++) begin
+        for(integer ch=0;ch<4;ch++) begin
+            cv_write(2,1<<ch);cv_write(16'h140,running ? 1<<ch:0);
+            for(integer mode=0;mode<2;mode++) for(integer n=0;n<8;n++) begin
+                // Harmless read-only ping opcode; transport direction still varies.
+                cv_write(16'h30,16'haa00);
+                before_go=cv_go;before_reject=cv_rejected;before_spi=cv_spi_starts;
+                rejected=n>5 || (!mode && (n>3 || running));
+                cv_write(16'h31,(n<<5)|(mode<<2)|8|ch);
+                #80000;
+                cv_check(cv_go-before_go==!rejected,"configuration admission matrix");
+                cv_check(cv_rejected-before_reject==rejected,"configuration rejection pulse");
+                cv_check(cv_spi_starts-before_spi==!rejected,"only accepted command starts a pin transaction");
+                cv_read(16'h31,d);cv_check(!d[3],"configuration completes or is rejected");
+            end
+            for(integer op=3;op<=4;op++) begin
+                cv_write(16'h30,op<<8);before_go=cv_go;before_reject=cv_rejected;
+                cv_write(16'h31,16'h4c|ch);#1000;
+                cv_check(cv_go==before_go && cv_rejected==before_reject+1,"passthrough rejected");
+            end
+            cv_write(16'h140,0);
+            cv_write(16'h30,16'haa00);cv_write(16'h31,16'h68|ch);#80000;
+            cv_read(16'h35,d);cv_check(d[15:8]==8'h55,"legal ping after rejection");
+        end
+    end
+    for(integer rate=0;rate<4;rate++) begin
+        case(rate) 0:divider=0;1:divider=1;2:divider=31;3:divider=63;endcase
+        cv_write(16'h60,divider);
+        for(integer ch=0;ch<4;ch++) begin
+            cv_write(2,1<<ch);cv_write(16'h30,16'haa00);cv_write(16'h31,16'h68|ch);#80000;
+            cv_read(16'h35,d);cv_check(d[15:8]==8'h55,"ping at divider 0/1/31/63 on each leg");
+        end
+    end
+    cv_read(6,d);cv_check(cv_fault_bits[4],"rejection delivered as USB fault bit 4");
+endtask
+
+`include "tests/test_coverage_stream.sv"
+
+initial begin
+    @(posedge devrst_n);#1500;
+    $display("SCENARIO: coverage case %0d",`COVERAGE_CASE);
+    case(`COVERAGE_CASE)
+        0:cv_resets(); 1:cv_links(); 2:cv_config(); 3:cv_registers();
+        4:cv_usb_pressure(); 5:cv_fault_overlap(); 6:cv_counters(); 7:cv_identity();
+    endcase
+    $display("RESULTS: %0d passed, 0 failed",cv_checks);
+    $display("STATUS: PASS");$finish;
+end
+initial begin : progress_timeout
+    integer previous_checks;
+    forever begin
+        previous_checks=cv_checks;#5_000_000;
+        if(previous_checks==cv_checks)
+            $fatal(1,"coverage case %0d made no progress: decoder=%0d engine=%0d cfg=%0d",`COVERAGE_CASE,dut_con.cmd_dec.state,dut_con.engine.state,dut_con.cfg_ctrl.state);
+    end
+end
+initial begin #300_000_000;$fatal(1,"coverage case %0d timeout",`COVERAGE_CASE);end
+`endif
+
