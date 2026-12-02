@@ -27,6 +27,9 @@ module tb_impedance_sequence;
     end
     always @(posedge capture) begin
         capture_start=$time;
+        // CS release and capture rise share an NBA timestep. Let the pin
+        // scoreboard count that last completed word before checking it.
+        #1ps;
         check(writes==72 && mode==3 && !dut.self_test,"capture starts only after 68 clears, injection and row advance");
     end
     always @(negedge capture) if(rst && capture_start) begin
