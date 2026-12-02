@@ -5,6 +5,10 @@ integer cv_checks=0, cv_faults=0, cv_parity_count=0;
 reg [15:0] cv_fault_bits=0;
 integer cv_go=0, cv_rejected=0, cv_rx_stalls=0, cv_spi_starts=0;
 integer cv_events[0:3],cv_bad_headers[0:3],cv_resyncs[0:3];
+integer cv_gap_stops[0:3];
+reg [5:0] cv_release_states[0:3];
+wire [3:0] cv_tail_end;
+wire [3:0] cv_link_wait;
 wire [2:0] cv_link_state[0:3];
 wire [3:0] cv_link_bit[0:3];
 wire [3:0] cv_link_header;
@@ -15,8 +19,21 @@ generate for(cv_g=0;cv_g<4;cv_g++) begin: coverage_observe
     assign cv_link_state[cv_g]=dut_con.ch_gen[cv_g].strm.state;
     assign cv_link_bit[cv_g]=dut_con.ch_gen[cv_g].strm.bit_count;
     assign cv_link_header[cv_g]=dut_con.ch_gen[cv_g].strm.header;
-    initial begin cv_events[cv_g]=0;cv_bad_headers[cv_g]=0;cv_resyncs[cv_g]=0;end
+    assign cv_link_wait[cv_g]=cv_link_state[cv_g]==1;
+    assign cv_tail_end[cv_g]=tail_ch[cv_g].dut_tail.pulled_capture.u_stream_tx.state==5;
+    reg [2:0] previous_state;
+    initial begin cv_events[cv_g]=0;cv_bad_headers[cv_g]=0;cv_resyncs[cv_g]=0;cv_gap_stops[cv_g]=0;cv_release_states[cv_g]=0;end
     always @(posedge dut_con.clk_48m) begin
+        // PRE_RESET clears anchored; the engine clears aligned one clock
+        // later, before RESET can be released. Its RESET->GAP arc is masked
+        // by this actual integration, unlike the standalone receiver API.
+        if(dut_con.rst_n && cv_link_state[cv_g]==0 && dut_con.pull_frame_done[cv_g])
+            $fatal(1,"bank release cannot target an unanchored RESET receiver");
+        if(dut_con.pull_frame_done[cv_g] && dut_con.ch_gen[cv_g].strm.run &&
+           !dut_con.ch_gen[cv_g].strm.cfg_hold && !dut_con.ch_gen[cv_g].strm.resync_req)
+            cv_release_states[cv_g][cv_link_state[cv_g]]=1;
+        if(previous_state==4 && cv_link_state[cv_g]==5) cv_gap_stops[cv_g]++;
+        previous_state<=cv_link_state[cv_g];
         if(dut_con.strm_par_err_flag_w[cv_g]) cv_events[cv_g]++;
         if(dut_con.eng_leg_resync_w[cv_g]) cv_resyncs[cv_g]++;
         if(dut_con.ch_gen[cv_g].strm.state==3 && dut_con.ch_gen[cv_g].strm.header &&
@@ -76,6 +93,12 @@ task automatic cv_pin_cdc();
 endtask
 
 always @(posedge dut_con.clk_48m) if(dut_con.rst_n) begin
+    if(dut_con.ctrl_tx_valid && !dut_con.ctrl_early)
+        $fatal(1,"control data cannot precede its frame reservation");
+    if(dut_con.cdc_rx_full && !dut_con.cdc_rx_almost_full)
+        $fatal(1,"RX full must imply the earlier admission threshold");
+    if(dut_con.cfg_ctrl.state==1 && (dut_con.cfg_spi_busy_in || dut_con.cfg_acq_busy_w))
+        $fatal(1,"integrated configuration admission must own an idle master and leg");
     if(dut_con.telem_start_w)
         cv_check(dut_con.engine.state==0 || dut_con.engine.state==1 || dut_con.engine.state==7,
                  "serialized USB restart cannot interrupt a committed frame");
@@ -129,7 +152,7 @@ task automatic cv_reset(input bit use_programn);
     u_ft600q.telem_wr_ptr=0; u_ft600q.telem_rd_ptr=0;
     u_ft600q.tx_rd_ptr=0;
     u_ft600q.set_txe_backpressure(0);
-    link_flip=0;link_silent=0;link_clock_stop=0;faultn_tb=1;
+    link_flip=0;link_silent=0;link_clock_stop=0;link_driver_enable=0;link_driver_data=0;faultn_tb=1;
     #500; programn_tb=1; devrst_n=1;
     wait(dut_con.rst_n); #1000;
     cv_expect(16'h0140,0);
@@ -224,7 +247,7 @@ task automatic cv_registers();
     cv_read(16'h55,d);cv_check(d[15:13]==0,"timestamp high reserved bits");
     cv_read(16'h58,d);cv_check(d[15:4]==0,"fault register reserved bits");
     cv_read(16'h5f,d);cv_check(d[7:6]==0,"USB status reserved bits");
-    cv_write(16'h7fff,16'hdead);cv_expect(16'h7fff,0);
+    cv_write(16'hffff,16'hdead);cv_expect(16'hffff,0);cv_expect(4,16'h5555);
 endtask
 
 task automatic cv_identity_ready(input integer block_id);
@@ -263,9 +286,40 @@ task automatic cv_identity();
         cv_expect(16'h62,4);cv_expect(16'h64,0);cv_expect(16'h200,0);
     end
     cv_reset(1);cv_expect(16'h62,0);cv_expect(16'h200,0);
+    // A second request cancels an in-flight read and performs bounded cleanup.
+    // Request through USB while the external EFB model refuses its ACK.
+    dut_con.esn_reader.efb_inst.ack_block=1;
+    cv_write(16'h61,200);cv_expect(16'h62,2);
+    cv_write(16'h61,201);
+    dut_con.esn_reader.efb_inst.ack_block=0;
+    begin
+        reg [15:0] status;
+        integer polls;
+        polls=0;
+        do begin #10000;cv_read(16'h62,status);polls++;end while(status==2 && polls<1000);
+        cv_check(status==4,"overlapping identity request reports error after bounded cleanup");
+        cv_expect(16'h200,0);
+    end
     cv_identity_ready(201);cv_expect(16'h200,16'hdead);
     cv_check(dut_con.esn_reader.efb_inst.protocol_errors==0,"documented EFB command sequence");
+    for(integer fault=0;fault<3;fault++) begin
+        reg [15:0] status;
+        integer polls;
+        dut_con.esn_reader.efb_inst.ack_block=fault==0;
+        dut_con.esn_reader.efb_inst.tx_block=fault==1;
+        dut_con.esn_reader.efb_inst.rx_block=fault==2;
+        cv_write(16'h61,200);polls=0;
+        do begin #10000;cv_read(16'h62,status);polls++;end while(status[1] && polls<2000);
+        cv_check(status==4,"EFB acknowledgement/TX/RX stall terminates with error");
+        cv_expect(16'h200,0);
+        dut_con.esn_reader.efb_inst.ack_block=0;
+        dut_con.esn_reader.efb_inst.tx_block=0;
+        dut_con.esn_reader.efb_inst.rx_block=0;
+        cv_identity_ready(200);cv_expect(16'h200,16'h0001);
+    end
 endtask
+
+bit cv_waiting_deadline=0;
 
 task automatic cv_config();
     integer before_go,before_reject,before_spi,divider;
@@ -305,6 +359,16 @@ task automatic cv_config();
         end
     end
     cv_read(6,d);cv_check(cv_fault_bits[4],"rejection delivered as USB fault bit 4");
+    cv_write(2,15);cv_write(16'h140,0);cv_write(16'h60,1);
+    for(integer pattern=0;pattern<4;pattern++) begin
+        reg [15:0] value;
+        case(pattern) 0:value=16'hffff;1:value=16'haaaa;2:value=16'h5555;3:value=0;endcase
+        cv_write(16'h30,value);cv_write(16'h32,value);cv_write(16'h33,value);
+        cv_write(16'h31,16'hac);#80000;cv_read(16'h31,d);
+        cv_check(!d[3],"five-byte harmless pattern completes without replay");
+    end
+    cv_write(16'h30,16'haa00);cv_write(16'h31,16'h68);#80000;
+    cv_read(16'h35,d);cv_check(d[15:8]==8'h55,"legal ping recovers after unsupported pattern opcodes");
 endtask
 
 `include "tests/test_coverage_stream.sv"
@@ -323,7 +387,7 @@ initial begin : progress_timeout
     integer previous_checks;
     forever begin
         previous_checks=cv_checks;#5_000_000;
-        if(previous_checks==cv_checks)
+        if(previous_checks==cv_checks && !cv_waiting_deadline)
             $fatal(1,"coverage case %0d made no progress: decoder=%0d engine=%0d cfg=%0d",`COVERAGE_CASE,dut_con.cmd_dec.state,dut_con.engine.state,dut_con.cfg_ctrl.state);
     end
 end

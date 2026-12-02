@@ -5,7 +5,7 @@ module tb_buffered_capture;
     wire [15:0] result;
     wire available,last;
     wire [31:0] seq,drops;
-    integer passes=0;
+    integer passes=0, oracle_offset=0;
     always #5 wc=~wc;
     always #3 rc=~rc;
     tail_buffered_capture #(.BANKS(3)) dut(rst_n,wc,data,frame,impedance,lane,drops,
@@ -21,7 +21,7 @@ module tb_buffered_capture;
         reg [15:0] a,b;
         if (!impedance) expected=sample(id,i);
         else begin
-            a=sample(id,2*i); b=sample(id,2*i+1);
+            a=sample(id,2*i+oracle_offset); b=sample(id,2*i+1+oracle_offset);
             for(integer j=0;j<8;j++) begin
                 expected[2*j]=a[2*j+lane];
                 expected[2*j+1]=b[2*j+lane];
@@ -88,6 +88,31 @@ module tb_buffered_capture;
         check(!available,"incomplete acquisition never published");
         send(8,1024); receive(8,1);
         check(drops==1,"early frame counts discarded partial sweep");
+        for(integer selected=0;selected<2;selected++) begin
+            reset_mode(1,selected);
+            // Four consecutive ASIC sweeps, without an inter-call extra clock:
+            // the third starts a new pair even at exactly frame_clocks=1023.
+            for(integer i=0;i<4096;i++) begin
+                @(negedge wc);frame=(i%1024<2);data=sample(15,i);
+            end
+            @(negedge wc);frame=0;
+            oracle_offset=0;receive(15,0);
+            oracle_offset=2048;receive(15,1);oracle_offset=0;
+            check(drops==0,"continuous impedance pairs publish once each");
+        end
+        reset_mode(0,0);
+        @(negedge rc);take=1;
+        repeat(8) @(negedge rc);
+        check(!available && dut.sweeps.read_index==0 && dut.sweeps.released==0,"empty reads cannot release or advance a bank");
+        take=0;
+        // Counter initialization tests arithmetic boundaries, not elapsed endurance.
+        @(negedge wc);dut.sweeps.next_sequence=32'hfffffffe;
+        send(1,1024);send(2,1024);send(3,1024);
+        @(negedge wc);dut.sweeps.dropped_sweeps=32'hfffffffe;
+        send(4,1024);check(drops==32'hffffffff,"drop counter reaches saturation");
+        send(5,1024);check(drops==32'hffffffff,"drop counter does not wrap");
+        receive(1,-2);receive(2,-1);receive(3,0);
+        reset_mode(0,0);check(drops==0,"reset clears saturated drop count");
         $display("RESULTS: %0d passed, 0 failed",passes);
         $display("STATUS: PASS"); $finish;
     end

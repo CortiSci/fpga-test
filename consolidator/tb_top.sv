@@ -67,7 +67,9 @@ module tb_top;
     tri0 [3:0] spi_miso_t2c;
     wire [3:0] spi_miso_b2c;
     logic [3:0] link_flip = 0, link_silent = 0, link_clock_stop = 0;
-    wire [3:0] spi_miso_test = (spi_miso_b2c ^ link_flip) & ~link_silent;
+    logic [3:0] link_driver_enable = 0, link_driver_data = 0;
+    wire [3:0] spi_miso_test = (((spi_miso_b2c ^ link_flip) & ~link_silent) & ~link_driver_enable)
+                              | (link_driver_data & link_driver_enable);
     wire [3:0] spi_ss_c2t;
     wire [3:0] spi_sclk_t2b;
     wire [3:0] spi_mosi_t2b;

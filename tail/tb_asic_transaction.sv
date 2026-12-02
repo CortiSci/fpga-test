@@ -23,6 +23,10 @@ module tb_asic_transaction;
         if(edges>0) check(($realtime-last_rise)>1269 && ($realtime-last_rise)<1270,"ASIC clock near 800kHz independent of host");
         last_rise=$realtime; captured={captured[22:0],am}; edges++;
     end
+    always @(posedge clk) if(rst && !fault) begin
+        if(dut.phase>6 || (dut.active && dut.phase==4))
+            $fatal(1,"transaction phase invariant: no active SPI operation in CAPTURE");
+    end
     always @(cs) if(rst && cs==3 && edges>0) begin
         if(!allow_abort) begin
             check(edges==24,"exactly 24 ASIC clocks");
@@ -125,6 +129,33 @@ module tb_asic_transaction;
         expected=24'h13579b;submit(0,expected);#4000;allow_abort=1;rst=0;
         #100;check(cs==3 && !aclk && !pending,"reset aborts and clears mailbox");rst=1;
         #40000;check(transactions==3,"reset does not replay abandoned transaction");
+        // Saturated byte counter: bytes beyond the one complete command must
+        // neither reinterpret a new opcode nor submit another ASIC transaction.
+        allow_abort=0;expected=24'h2468ac;expected_cs=0;
+        #20;ss=0;byte_xfer('h0a,ignored);byte_xfer(0,ignored);
+        byte_xfer(expected[23:16],ignored);byte_xfer(expected[15:8],ignored);byte_xfer(expected[7:0],ignored);
+        repeat(8) byte_xfer('hff,ignored);ss=1;
+        #39000;read(0,stat);
+        check(transactions==4 && stat==2,"excess bytes cannot execute a second command");
+        begin
+            reg prior_toggle;
+            prior_toggle=dut.command_toggle;
+            ss=0;byte_xfer(0,ignored);byte_xfer(0,ignored);byte_xfer(0,ignored);ss=1;
+            check(dut.command_toggle==prior_toggle && !pending,"unknown opcode does not pet or submit work");
+        end
+        // All echo lanes must carry both levels; no bit may be a fixed test pattern.
+        for(integer pattern=0;pattern<3;pattern++) begin
+            reply=pattern==1 ? 24'hffffff:0;
+            expected=24'h654321;submit(0,expected);#39000;read(0,stat);
+            check(stat==2,"echo-pattern transaction completes");
+            for(integer index=1;index<=3;index++) begin
+                read(index,stat);check(stat==reply[7:0],"all echo bits preserve both levels");
+            end
+        end
+        // Unsupported opcodes use all opcode bits without creating work.
+        #20;ss=0;byte_xfer('hff,ignored);byte_xfer(0,ignored);byte_xfer(0,ignored);ss=1;
+        #20;ss=0;byte_xfer(0,ignored);byte_xfer(0,ignored);byte_xfer(0,ignored);ss=1;
+        check(!pending,"unknown high opcode cannot submit work");
         $display("RESULTS: %0d passed, 0 failed",passes);$display("STATUS: PASS");$finish;
     end
     initial begin #35000000;$fatal(1,"timeout");end

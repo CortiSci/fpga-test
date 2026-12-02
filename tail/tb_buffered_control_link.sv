@@ -4,13 +4,13 @@ module tb_buffered_control_link;
     wire miso,ct,pet,clear,fault,ro,led,test_sig,shdn,mclk;
     wire [4:0] controls;
     integer passes=0;
-    always #24.414 clk=~clk;
-    localparam MODE=2, CAPABILITIES=127;
-    tail_asic_transaction #(.CONTROL_REGISTERS(1)) spi (
+    always #24.437927664 clk=~clk;
+    localparam MODE=2, CAPABILITIES=255;
+    tail_asic_transaction #(.CONTROL_REGISTERS(1),.CURRENT_SENSE(1)) spi (
         .clk(clk),.rst_n(rst),.fault(fault),.blocked(1'b0),.sclk(sclk),.ss_n(ss),.mosi(mosi),
-        .asic_miso(1'b0),.response(miso),.controls(controls),.control_toggle(ct),
+        .current_status(8'b0),.current_result(8'b0),.asic_miso(1'b0),.response(miso),.controls(controls),.control_toggle(ct),
         .command_toggle(pet),.clear_toggle(clear));
-    tail_control_bridge #(.WATCHDOG_CYCLES(64)) bridge (
+    tail_control_bridge bridge (
         .clk(clk),.rst_n(rst),.spi_controls(controls),.control_toggle(ct),
         .command_toggle(pet),.word_toggle(1'b0),.clear_toggle(clear),
         .ro_rst_n(ro),.led_n(led),.test_enable(test_sig),.amp_shdn(shdn),
@@ -37,7 +37,7 @@ module tb_buffered_control_link;
         command(1,8'h1f);check(ro && mclk && test_sig && !shdn && led,"atomic control write");
         command(1,8'h15);check(ro && mclk && test_sig && shdn && !led,"test enabled without amplifier");
         command(1,8'h19);check(ro && mclk && !test_sig && !shdn,"amplifier enabled without test");
-        repeat(80) @(negedge clk);
+        repeat(1843220) @(negedge clk);
         check(fault && !ro && !mclk && !test_sig && shdn,"SPI clock loss reaches safe state");
         command(8,0);check(response==1,"sticky watchdog status readable");
         command(1,8'h1f);check(fault && !ro,"control write cannot bypass fault");
@@ -47,5 +47,5 @@ module tb_buffered_control_link;
         $display("RESULTS: %0d passed, 0 failed",passes);
         $display("STATUS: PASS");$finish;
     end
-    initial begin #100000; $fatal(1,"timeout");end
+    initial begin #100000000; $fatal(1,"timeout");end
 endmodule

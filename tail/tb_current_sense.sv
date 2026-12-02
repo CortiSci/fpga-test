@@ -74,6 +74,11 @@ module tb_current_sense;
         check(!dut.active && !request,"reset cancels a pending request");
         dut.efb.ack_block=0;rst=1;read(0,value);check(value==0,"reset clears stale status");
         submit(2,0);#1000;read(1,value);check(value==14,"reset restores configured prescaler");
+        for(integer bitn=0;bitn<8;bitn++) begin
+            submit('h82,8'(1<<bitn));#1000;submit(2,0);#1000;read(1,value);
+            check(value==8'(1<<bitn),"all EFB readback bits round trip");
+        end
+        submit(8,0);#1000;read(0,value);check(value==2,"legal high register address accepted");
         $display("RESULTS: %0d passed, 0 failed",passes);$display("STATUS: PASS");$finish;
     end
     initial begin #1000000;$fatal(1,"FAIL: bench timeout");end

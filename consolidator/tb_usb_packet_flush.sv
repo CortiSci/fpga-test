@@ -21,7 +21,7 @@ module tb_usb_packet_flush;
         .wr_full(full),.wr_almost_full(),.wr_half_full(),
         .rd_clk(usb_clk),.rd_rst_n(rst_n),.rd_data(head),
         .rd_en(pop&&!empty),.rd_empty(empty),.rd_level(level));
-    ft600_245_fifo_fsm #(.PHASED_OUTPUT(1)) mover(
+    ft600_245_fifo_fsm #(.PHASED_OUTPUT(1),.REGIONAL_ENABLE(1)) mover(
         .usb_fifo_clk(usb_clk),.usb_launch_clk(launch_clk),.devrst_n(rst_n),
         .usb_fifo_d(bus_data),.usb_fifo_rxf_n(rxf_n),.usb_fifo_txe_n(txe_n),
         .usb_fifo_rd_n(rd_n),.usb_fifo_wr_n(wr_n),.usb_fifo_oe_n(oe_n),

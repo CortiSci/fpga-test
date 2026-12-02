@@ -13,7 +13,7 @@ module tb_tail_sweep_buffer;
 `else
     localparam BANKS=2;
 `endif
-    tail_sweep_buffer #(.BANKS(BANKS)) dut(rst_n,wc,valid,start,data,drops,rc,take,available,result,seq,last);
+    tail_sweep_buffer #(.BANKS(BANKS),.SYNC_RELEASE(1)) dut(rst_n,wc,valid,start,data,drops,rc,take,available,result,seq,last);
     task check(input bit ok,input string name);
       if (!ok) $fatal(1,"FAIL: %s",name);
       passes++;
@@ -41,7 +41,7 @@ module tb_tail_sweep_buffer;
       @(negedge rc); take=0;
     endtask
     initial begin
-      #2; repeat(3) @(negedge wc); rst_n=1;
+      #2; repeat(3) @(negedge wc); rst_n=1; repeat(4) @(negedge wc);
       for(integer bank=0;bank<=BANKS;bank++) send(bank,1024);
       check(drops==1,"full buffer drops incoming sweep");
       for(integer bank=0;bank<BANKS;bank++) receive(bank,bank);
@@ -61,7 +61,7 @@ module tb_tail_sweep_buffer;
       @(negedge wc); rst_n=0;
       repeat(4) @(negedge rc);
       check(!available && drops==0,"common reset empties banks");
-      @(negedge wc); rst_n=1;
+      @(negedge wc); rst_n=1; repeat(4) @(negedge wc);
       send(7,1024); receive(7,0);
       $display("RESULTS: %0d passed, 0 failed",passes);
       $display("STATUS: PASS"); $finish;

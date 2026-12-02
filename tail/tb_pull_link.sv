@@ -23,10 +23,10 @@ module tb_pull_link;
     end
     wire [31:0] drops;
     wire toggle, release_frame, reset_epoch;
-    tail_asic_transaction #(.CONTROL_REGISTERS(1)) commands(
+    tail_asic_transaction #(.CONTROL_REGISTERS(1),.CURRENT_SENSE(1)) commands(
         .clk(tailclk),.rst_n(rst_n),.fault(1'b0),.blocked(1'b1),
         .sclk(tailclk),.ss_n(tailss),.mosi(tailmosi),.asic_miso(1'b0),
-        .release_frame(release_frame),.reset_epoch(reset_epoch));
+        .current_status(8'b0),.current_result(8'b0),.release_frame(release_frame),.reset_epoch(reset_epoch));
     asic_pull_tx tail(roclk,rst_n,data,frame,tailclk,1'b1,1'b0,1'b0,
                       tailmosi,tailss,pre,drops,toggle,release_frame,reset_epoch);
     reg injected=0;

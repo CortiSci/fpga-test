@@ -76,6 +76,12 @@ module tb_impedance_sequence;
             wait(!capture);check(capture_cycles==20480*dwell,"exact production-clock multi-ms dwell");
             finish_request();check(status==6 && writes==140,"completion follows 68 cleanup writes");
         end
+        reset();submit(63,2,1000);wait(capture);#1;
+        check(mode==2 && dut.dwell_ms==1000 && writes==132,"maximum legal row and dwell accepted without truncation");
+        command(2,0);finish_request();check(status[3] && !pending && !capture,"long dwell can be explicitly stopped and retired");
+        reset();submit(0,2,16);wait(capture);#1;
+        check(dut.dwell_ms==16,"dwell high byte-independent boundary retained");
+        command(2,0);finish_request();check(status[3] && !capture,"16 ms dwell interrupted safely");
         // Stop, reset and safety fault at every phase; no illegal-state forcing.
         for(integer kind=0;kind<3;kind++) for(integer phase=1;phase<=5;phase++) begin
             integer before_cleanup,after_abort;
