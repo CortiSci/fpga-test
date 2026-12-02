@@ -40,7 +40,17 @@ initial begin: local_asic_sequence
     u_ft600q.wait_response_frame_typed(m,f,a,d);
     for(la_channel=0;la_channel<4;la_channel++) begin
         spi_cfg_xact(2'(la_channel),48'h070000000000,3,rx);
-        la_check(rx[31:24]==8'h7f,"local ASIC capability exposed through USB");
+        la_check((rx[31:24] & 8'h7f)==8'h7f,"local ASIC capability exposed through USB");
+        la_check(rx[31],"current-sense capability exposed through USB");
+        // Existing generic SPI transport reaches each tail's hard I2C engine.
+        // A distinct prescaler byte proves routing and does not touch ASICs.
+        tx={8'h30,8'h82,6'b0,la_channel[1:0],24'b0};
+        spi_cfg_xact(2'(la_channel),tx,3,rx);
+        spi_cfg_xact(2'(la_channel),48'h300200000000,3,rx);
+        spi_cfg_xact(2'(la_channel),48'h310000000000,3,rx);
+        la_check(rx[27:24]==2,"current-sense EFB access completes through USB");
+        spi_cfg_xact(2'(la_channel),48'h310100000000,3,rx);
+        la_check(rx[31:24]==la_channel,"per-tail current-sense readback through USB");
         for(la_select=0;la_select<2;la_select++) begin
             la_expected=24'h95ac31 ^ (la_channel<<8) ^ la_select;
             tx={8'h0a,7'b0,la_select[0],la_expected,8'b0};
@@ -64,5 +74,6 @@ initial begin: local_asic_sequence
     la_check(rx[31:24]==2 && la_done[3]==before_fill+68,$sformatf("USB fill completes all 68 ASIC writes: status=%h count=%0d",rx[31:24],la_done[3]-before_fill));
     $display("RESULTS: %0d passed, 0 failed",la_pass);$display("STATUS: PASS");$finish;
 end
-initial begin #10000000;$fatal(1,"local ASIC USB timeout");end
+// Includes four additional USB/SPI round trips per leg and clock setting.
+initial begin #20000000;$fatal(1,"local ASIC USB timeout");end
 `endif

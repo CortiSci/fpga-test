@@ -6,8 +6,8 @@
 // Compile this file BEFORE the RTL that instantiates EFB so ModelSim/
 // QuestaSim resolves the EFB module here. Do NOT include in synthesis fileset.
 //
-// I2C1 master: The stub implements a simplified Wishbone-to-I2C bridge so
-// drdy_monitor can read from the ADS122C14 I2C slave model.  I2C operations
+// I2C1: register accesses and isolated byte commands are modeled. Continuous
+// receiver stretching and analog ADC behavior require hardware validation. I2C operations
 // execute as tasks with #-delays; SCL/SDA are driven via I2C1SCLOEN/I2C1SDAOEN
 // (open-drain: 1 = Hi-Z/HIGH via pull-up, 0 = drive LOW).
 `timescale 1ns/1ps
@@ -20,6 +20,40 @@
 /* verilator lint_off UNUSEDSIGNAL */
 /* verilator lint_off CASEINCOMPLETE */
 module EFB #(
+    parameter EFB_TC_PORTMODE = "NO_WB",
+    parameter UFM_INIT_PAGES = 0,
+    parameter UFM_INIT_START_PAGE = 0,
+    parameter UFM_INIT_ALL_ZEROS = "ENABLED",
+    parameter I2C2_ADDRESSING = "7BIT",
+    parameter I2C1_SLAVE_ADDR = "0b1000001",
+    parameter I2C2_SLAVE_ADDR = "0b1000010",
+    parameter I2C2_BUS_PERF = "100kHz",
+    parameter I2C2_CLK_DIVIDER = 1,
+    parameter I2C2_GEN_CALL = "DISABLED",
+    parameter I2C2_WAKEUP = "DISABLED",
+    parameter SPI_MODE = "SLAVE",
+    parameter SPI_CLK_DIVIDER = 1,
+    parameter SPI_LSB_FIRST = "DISABLED",
+    parameter SPI_CLK_INV = "DISABLED",
+    parameter SPI_PHASE_ADJ = "DISABLED",
+    parameter SPI_SLAVE_HANDSHAKE = "DISABLED",
+    parameter SPI_INTR_TXRDY = "DISABLED",
+    parameter SPI_INTR_RXRDY = "DISABLED",
+    parameter SPI_INTR_TXOVR = "DISABLED",
+    parameter SPI_INTR_RXOVR = "DISABLED",
+    parameter SPI_WAKEUP = "DISABLED",
+    parameter TC_MODE = "CTCM",
+    parameter TC_SCLK_SEL = "PCLOCK",
+    parameter TC_CCLK_SEL = 1,
+    parameter TC_TOP_SET = 65535,
+    parameter TC_OCR_SET = 32767,
+    parameter TC_OC_MODE = "TOGGLE",
+    parameter TC_RESETN = "ENABLED",
+    parameter TC_TOP_SEL = "ON",
+    parameter TC_OV_INT = "OFF",
+    parameter TC_OCR_INT = "OFF",
+    parameter TC_ICR_INT = "OFF",
+    parameter TC_OVERFLOW = "ENABLED",
     parameter EFB_UFM               = "DISABLED",
     parameter EFB_SPI               = "DISABLED",
     parameter EFB_I2C1              = "DISABLED",
@@ -175,11 +209,14 @@ module EFB #(
     // -------------------------------------------------------------------------
     // I2C master registers (spi_clk / WBCLKI domain)
     // -------------------------------------------------------------------------
-    // WB register addresses (Lattice EFB TN1204)
-    localparam WB_I2C_CR   = 8'h29;   // control: STA[7] STO[6] RD[5] WR[4] ACK[3] IACK[0]
-    localparam WB_I2C_TXDR = 8'h2A;   // transmit data
-    localparam WB_I2C_SR   = 8'h2B;   // status: TIP[1]
-    localparam WB_I2C_RXDR = 8'h2C;   // receive data
+    // Primary I2C Wishbone addresses, Lattice TN-02163 table 11.1.
+    // TIP is bit 7, and means byte COMPLETE. It is not OpenCores TIP bit 1.
+    localparam WB_I2C_CR   = 8'h41;   // command (not enable/control)
+    localparam WB_I2C_TXDR = 8'h44;
+    localparam WB_I2C_SR   = 8'h45;
+    localparam WB_I2C_RXDR = 8'h47;
+    reg [7:0] i2c_control, i2c_br0, i2c_br1;
+    reg i2c_nack=0, i2c_busy=0;
 
     reg [7:0] i2c_txdr;    // byte to transmit (loaded from WB TXDR write)
     reg [7:0] i2c_rxdr;    // byte received    (returned on WB RXDR read)
@@ -209,6 +246,7 @@ module EFB #(
             wbdato_r <= 8'h00;
             WBACKO   <= 1'b0;
             i2c_txdr <= 8'h00;
+            i2c_control<=0; i2c_br0<=I2C1_CLK_DIVIDER[7:0]; i2c_br1<=0;
             selected <= 0; enabled <= 0; opcode <= 0;
             tx_count <= 0; rx_count <= 0; operands <= 0;
         end else begin
@@ -245,6 +283,9 @@ module EFB #(
                             else begin operands<={operands[15:0],wbdati_bus};end
                             tx_count<=tx_count+1;
                         end
+                        8'h40: i2c_control <= wbdati_bus;
+                        8'h42: i2c_br0 <= wbdati_bus;
+                        8'h43: i2c_br1 <= wbdati_bus & 3;
                         WB_I2C_TXDR: i2c_txdr <= wbdati_bus;
                         WB_I2C_CR: begin
                             // Latch CR value immediately (blocking) then fire event
@@ -255,7 +296,10 @@ module EFB #(
                 end else begin
                     // Read transaction
                     case (wbadri_bus)
-                        WB_I2C_SR:   wbdato_r <= {6'h0, i2c_tip, 1'b0};  // TIP at bit[1] per EFB TN1204
+                        8'h40: wbdato_r <= i2c_control;
+                        8'h42: wbdato_r <= i2c_br0;
+                        8'h43: wbdato_r <= i2c_br1;
+                        WB_I2C_SR: wbdato_r <= {!i2c_tip,i2c_busy,i2c_nack,2'b0,!i2c_tip,2'b0};
                         WB_I2C_RXDR: wbdato_r <= i2c_rxdr;
                         8'h72: wbdato_r <= {selected & ~arbitration_lost,1'b0,~tx_block,tx_block,rx_block,3'b0};
                         8'h73: begin
@@ -353,13 +397,13 @@ module EFB #(
         reg [7:0] rx;
         begin
             i2c_tip = 1'b1;
-            if (cr[7]) i2c_start();
-            if (cr[4]) i2c_write_byte(i2c_txdr, got_ack);
+            if (cr[7]) begin i2c_start(); i2c_busy=1; end
+            if (cr[4]) begin i2c_write_byte(i2c_txdr, got_ack); i2c_nack=!got_ack; end
             if (cr[5]) begin
                 i2c_read_byte(cr[3], rx);
                 i2c_rxdr = rx;
             end
-            if (cr[6]) i2c_stop();
+            if (cr[6]) begin i2c_stop(); i2c_busy=0; end
             i2c_tip = 1'b0;
         end
     endtask
