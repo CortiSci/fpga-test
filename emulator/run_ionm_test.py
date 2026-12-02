@@ -26,6 +26,9 @@ import subprocess
 import sys
 import time
 import tempfile
+import hashlib
+import json
+import shutil
 import uuid
 from pathlib import Path
 
@@ -48,6 +51,17 @@ def run_once(args: list[str], timeout: float) -> tuple[int, int, int, list[str],
             c = subprocess.run([str(EXE), *args], cwd=work, env=env,
                                capture_output=True, text=True,
                                encoding="utf-8", errors="replace", timeout=timeout)
+            if EXE.name == 'ionm_test_errors.exe':
+                evidence = DUT_ROOT / 'out' / 'emulator-error-recovery'
+                evidence.mkdir(parents=True, exist_ok=True)
+                for name in ('fault-coverage.json', 'ionm_err_test.log'):
+                    source = Path(work) / name
+                    if source.exists(): shutil.copy2(source, evidence / name)
+                (evidence / 'stdout.log').write_text(c.stdout + c.stderr, encoding='utf-8')
+                hashes = {name: hashlib.sha256((RELEASE/name).read_bytes()).hexdigest()
+                          for name in ('ionm_test_errors.exe', 'ionm_emulator.exe', 'FTD3XX.dll')}
+                hashes['sample'] = hashlib.sha256((Path(work)/'ionm_test_sample.dat').read_bytes()).hexdigest()
+                (evidence / 'hashes.json').write_text(json.dumps(hashes, indent=2)+'\n')
     except subprocess.TimeoutExpired as e:
         out = (e.stdout or "") if isinstance(e.stdout, str) else ""
         return 124, 0, 0, [f"ionm_test timed out after {timeout:.0f} s"], out
