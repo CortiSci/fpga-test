@@ -28,11 +28,14 @@ task run(input [47:0] value);
  begin
   @(negedge clk); #1;
   payload=value;acq_busy=1;bits=0;received=0;
-  expected_bits=(requested_bytes==0 ? 2 : int'(requested_bytes))*8;
-  // The local-command transmitter retains five bytes; additional clocks
-  // send zero. Counts zero through seven must retain the existing behavior.
+  expected_bits=int'(requested_bytes)*8;
+  // Accepted payloads retain their snapshot; invalid counts never clock pins.
   expected={value[47:8],24'b0}>>(64-expected_bits);
   @(negedge clk);go=1;@(negedge clk);go=0;
+  if(requested_bytes!=2 && requested_bytes!=3 && requested_bytes!=5) begin
+   repeat(8)@(negedge clk);
+   check(!busy && !load && !start && ss && bits==0,"invalid length leaves pins idle");
+  end else begin
   check(busy,"controller pending");
   // Host may prepare the next register payload during a pending transfer.
   payload=~value;repeat(8)@(negedge clk);
@@ -41,6 +44,7 @@ task run(input [47:0] value);
   acq_busy=0;wait(!busy);@(negedge clk);#1;
   check(bits==expected_bits,"exact transaction length");
   check(received===expected,"original snapshot, all bits in order, zero extension");
+  end
  end
 endtask
 reg [47:0] random_state=48'hc35ad4195e27;

@@ -19,24 +19,29 @@ task step; @(negedge clk); endtask
 initial begin
  repeat(3) step();reset=1;
  for(integer hold_kind=0;hold_kind<3;hold_kind++) begin
-  for(integer length=0;length<=6;length++) begin
+  for(integer length=0;length<=7;length++) begin
    master_busy=hold_kind!=0;acq_busy=hold_kind!=1;
    channel=hold_kind;count=length;rw=hold_kind==1;
+   if(length!=2 && length!=3 && length!=5) begin
+    go=1;#1;check(!load,"invalid count cannot load master");step();go=0;
+    repeat(4) begin step();check(!busy && !start,"invalid count cannot start or become busy");end
+   end else begin
    go=1;#1;check(load,"payload loads only on admission");step();go=0;
    check(busy && selected==hold_kind,"request accepted with stable channel");
-   check(n==(length==0 ? 2:length),"zero aliases to two bytes; other counts preserved");
+   check(n==length,"accepted count preserved");
    repeat(4) begin step();check(!start && busy,"wait for both resources");end
    // A second GO while pending cannot overwrite metadata or start a transaction.
    go=1;channel=3;count=7;rw=!rw;step();go=0;
-   check(!load && n==(length==0 ? 2:length) && selected==hold_kind,"pending GO ignored");
+   check(!load && n==length && selected==hold_kind,"pending GO ignored");
    if(hold_kind==2) begin master_busy=0;repeat(3)begin step();check(!start,"read waits for streaming leg");end end
    master_busy=0;acq_busy=0;step();check(start,"start when both resources free");
    step();check(!start && busy,"single-cycle start, pending until completion");
    done=1;step();done=0;check(!busy && rx==48'h55abcdef1234,"completion and readback");
+   end
   end
  end
- check(starts==21,"one start per accepted transaction");
- go=1;master_busy=1;step();go=0;reset=0;step();
+ check(starts==9,"one start per accepted transaction");
+ count=2;go=1;master_busy=1;step();go=0;reset=0;step();
  check(!busy && !start && !load,"reset aborts pending request");
  $display("RESULTS: %0d passed, 0 failed",checks);$display("STATUS: PASS");$finish;
 end

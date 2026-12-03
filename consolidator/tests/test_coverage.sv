@@ -346,7 +346,7 @@ task automatic cv_config();
                 // Harmless read-only ping opcode; transport direction still varies.
                 cv_write(16'h30,16'haa00);
                 before_go=cv_go;before_reject=cv_rejected;before_spi=cv_spi_starts;
-                rejected=n>5 || (!mode && (n>3 || running));
+                rejected=(n!=2 && n!=3 && n!=5) || (!mode && (n>3 || running));
                 cv_write(16'h31,(n<<5)|(mode<<2)|8|ch);
                 #80000;
                 cv_check(cv_go-before_go==!rejected,"configuration admission matrix");
