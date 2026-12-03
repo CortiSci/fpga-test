@@ -213,18 +213,35 @@ task automatic cv_links();
         bit all_release_states;
         all_release_states=0;
         begin: release_phase_search
-            for(integer phase=0;phase<48;phase++) begin
+            for(integer phase=0;phase<64;phase++) begin
                 $display("SCENARIO: release fault phase %0d masks=%b/%b/%b/%b",phase,cv_release_states[0],cv_release_states[1],cv_release_states[2],cv_release_states[3]);
                 wait(dut_con.engine.state==dut_con.engine.S_DATA_WR && dut_con.engine.tick_cnt==100);
                 u_ft600q.set_txe_drain_limit(20,1);
                 wait(dut_con.engine.state==dut_con.engine.S_CRC_WR && dut_con.engine.crc_ready &&
                      !dut_con.telem_tx_ready && !dut_con.engine.discard_frame);
+                // Exercise both a replenishing USB credit and a held TXE.
+                // Hard stall settles the crossing before the later phases.
+                if(phase>=16) begin
+                    u_ft600q.set_txe_backpressure(1);
+                    repeat(16) @(negedge dut_con.clk_48m);
+                    cv_check(dut_con.engine.state==dut_con.engine.S_CRC_WR && !dut_con.telem_tx_ready,
+                             "CRC boundary held for phase-controlled fault");
+                end
                 @(negedge dut_con.clk_48m);link_driver_enable=15;link_driver_data=15;
-                repeat(phase) @(negedge dut_con.clk_48m);
-                u_ft600q.set_txe_drain_limit(0,2048);
-                wait(dut_con.engine.state==dut_con.engine.S_GAP);
-                repeat(2) @(negedge dut_con.clk_48m);
-                link_driver_data=0;link_driver_enable=0;
+                // Arm the boundary observer before the delay: rate limiting
+                // alone can release a word (and the frame) during that delay.
+                fork
+                    begin
+                        wait(dut_con.engine.state==dut_con.engine.S_GAP);
+                        repeat(2) @(negedge dut_con.clk_48m);
+                        link_driver_data=0;link_driver_enable=0;
+                    end
+                    begin
+                        repeat(phase<16 ? phase : phase-16) @(negedge dut_con.clk_48m);
+                        u_ft600q.set_txe_drain_limit(0,2048);
+                        u_ft600q.set_txe_backpressure(0);
+                    end
+                join
                 cv_frame(0);
                 all_release_states=1;
                 for(integer ch=0;ch<4;ch++) all_release_states &= (cv_release_states[ch]&6'b101100)==6'b101100;
