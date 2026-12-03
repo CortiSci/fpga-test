@@ -45,6 +45,23 @@ module tb_pull_link;
     integer received=0, completed=0, errors=0, gaps=0, passes=0;
     integer bank_id=0, next_count;
     reg gap_seen=0;
+    reg check_sequence_boundary=0;
+    reg [2:0] sequence_boundaries=0;
+    always @(posedge tailclk) if(check_sequence_boundary && tail.state==tail.HEADER &&
+                                tail.available && tailmosi && tailss) begin
+        reg [31:0] seq_before,expected_before;
+        seq_before=tail.sequence_number;expected_before=tail.expected_sequence;
+        #1;
+        if(tail.word!=={15'h2d6b,seq_before!=expected_before} ||
+           tail.expected_sequence!==(seq_before+32'd1))
+            $fatal(1,"sequence rollover changed the header/gap contract");
+        case(seq_before)
+            32'hfffffffe:sequence_boundaries[0]=1;
+            32'hffffffff:sequence_boundaries[1]=1;
+            0:sequence_boundaries[2]=1;
+        endcase
+        passes+=2;
+    end
     always @(negedge clk) if(rst_n) begin
         done=0;
         if(err) errors++;
@@ -112,8 +129,34 @@ module tb_pull_link;
         wait(completed==20);
         if($time-rate_start < 3_999_000 || $time-rate_start > 4_001_000)
             $fatal(1,"steady-state throughput is not 2500 sweeps/s: ten sweeps took %0t",$time-rate_start);
+        // Initialize only arithmetic boundaries; payloads still traverse the
+        // real capture banks and serial pins. This is not an endurance test.
+        @(posedge roclk);#1;
+        tail.capture.sweeps.next_sequence=32'hfffffffe;
+        check_sequence_boundary=1;
+        wait(sequence_boundaries==7);passes++;
+        wait(received==100);@(posedge clk);consume=0;
+        @(posedge roclk);#1;
+        tail.capture.sweeps.dropped_sweeps=32'hfffffffe;
+        #2_000_000;
+        if(drops!==32'hffffffff) $fatal(1,"link drop count did not saturate");
+        #500000;
+        if(drops!==32'hffffffff) $fatal(1,"link drop count wrapped after saturation");
+        passes+=2;consume=1;
+        begin
+            integer before_recovery;
+            before_recovery=completed;
+            wait(completed>=before_recovery+2);
+            @(posedge clk);cfg_hold=1;
+            repeat(100) @(posedge clk);
+            @(negedge clk);cfg_hold=0;expect_recovery_gap=1;
+            before_recovery=completed;
+            wait(completed>=before_recovery+2);
+            if(drops!=0 || expect_recovery_gap) $fatal(1,"epoch reset failed to clear saturated count and recover");
+            passes++;
+        end
         $display("RESULTS: %0d passed, 0 failed",passes+4);
         $display("STATUS: PASS"); $finish;
     end
-    initial begin #15_000_000; $fatal(1,"pull link timeout reader=%0d tail=%0d available=%0d held=%0d received=%0d completed=%0d",reader.state,tail.state,tail.available,grant_hold,received,completed); end
+    initial begin #20_000_000; $fatal(1,"pull link timeout reader=%0d tail=%0d available=%0d held=%0d received=%0d completed=%0d",reader.state,tail.state,tail.available,grant_hold,received,completed); end
 endmodule
