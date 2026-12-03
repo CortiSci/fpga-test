@@ -5,6 +5,7 @@ integer cv_checks=0, cv_faults=0, cv_parity_count=0;
 reg [15:0] cv_fault_bits=0;
 integer cv_go=0, cv_rejected=0, cv_rx_stalls=0, cv_spi_starts=0;
 integer cv_fault_rx_boundaries=0, cv_cfg_read_run_overlap=0;
+reg [3:0] cv_queue_clear_arrival=0,cv_queue_clear_pop=0;
 always @(posedge dut_con.clk_48m) if(dut_con.rst_n) begin
     if(dut_con.cmd_dec.state==0 && dut_con.cmd_dec.word_idx==0 &&
        (|dut_con.cmd_dec.fault_pending_flags || |dut_con.cmd_dec.parity_pending) &&
@@ -35,6 +36,16 @@ generate for(cv_g=0;cv_g<4;cv_g++) begin: coverage_observe
     reg [2:0] previous_state;
     initial begin cv_events[cv_g]=0;cv_bad_headers[cv_g]=0;cv_resyncs[cv_g]=0;cv_gap_stops[cv_g]=0;cv_release_states[cv_g]=0;end
     always @(posedge dut_con.clk_48m) begin
+        if(dut_con.rst_n && dut_con.quad.queue[cv_g].clear) begin
+            if(dut_con.quad.wd_valid[cv_g]) begin
+                if(!cv_queue_clear_arrival[cv_g]) $display("COVERED: queue clear with arrival LEG%0d",cv_g+5);
+                cv_queue_clear_arrival[cv_g]=1;
+            end
+            if(dut_con.quad.tick_req && dut_con.quad.rd_mask[cv_g] && dut_con.quad.queue[cv_g].count!=0) begin
+                if(!cv_queue_clear_pop[cv_g]) $display("COVERED: queue clear with nonempty read LEG%0d",cv_g+5);
+                cv_queue_clear_pop[cv_g]=1;
+            end
+        end
         // PRE_RESET clears anchored; the engine clears aligned one clock
         // later, before RESET can be released. Its RESET->GAP arc is masked
         // by this actual integration, unlike the standalone receiver API.
@@ -406,6 +417,7 @@ initial begin
     case(`COVERAGE_CASE)
         0:cv_resets(); 1:cv_links(); 2:cv_config(); 3:cv_registers();
         4:cv_usb_pressure(); 5:cv_fault_overlap(); 6:cv_counters(); 7:cv_identity();
+        8:cv_queue_reset_overlap();
     endcase
     $display("RESULTS: %0d passed, 0 failed",cv_checks);
     $display("STATUS: PASS");$finish;
@@ -418,6 +430,9 @@ initial begin : progress_timeout
             $fatal(1,"coverage case %0d made no progress: decoder=%0d engine=%0d cfg=%0d",`COVERAGE_CASE,dut_con.cmd_dec.state,dut_con.engine.state,dut_con.cfg_ctrl.state);
     end
 end
-initial begin #300_000_000;$fatal(1,"coverage case %0d timeout",`COVERAGE_CASE);end
+initial begin
+    if (`COVERAGE_CASE==8) #1_200_000_000; else #300_000_000;
+    $fatal(1,"coverage case %0d timeout",`COVERAGE_CASE);
+end
 `endif
 

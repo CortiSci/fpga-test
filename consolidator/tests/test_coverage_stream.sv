@@ -1,3 +1,31 @@
+// Per-leg reset remains a legal register write during acquisition. It may
+// discard queued words, but cannot leave shifted samples labelled as valid.
+task automatic cv_queue_reset_overlap();
+    for(integer ch=0;ch<4;ch++) begin
+        // Try observed edge offsets first; retain the bounded search if a
+        // simulator's USB/core phase ordering differs. Hits are mandatory.
+        for(integer attempt=0;attempt<68;attempt++) begin
+            integer phase;
+            case(attempt)
+                0:phase=1;1:phase=19;2:phase=20;3:phase=37;
+                default:phase=attempt-4;
+            endcase
+            $display("SCENARIO: queue reset LEG%0d phase %0d",ch+5,phase);
+            cv_reset(0);cv_start();cv_frame(0);cv_frame(1);
+            wait(dut_con.engine.state==dut_con.engine.S_DATA_WR && dut_con.engine.tick_cnt==100);
+            wait(cv_link_state[ch]==2 && cv_link_bit[ch]==8 && !cv_link_header[ch]);
+            repeat(phase) @(negedge dut_con.clk_48m);
+            cv_write(16'h100+16*ch,3); // Keep RUN, pulse this queue's reset.
+            cv_frame(0);cv_frame(0);cv_frame(1);
+            if(cv_queue_clear_arrival[ch] && cv_queue_clear_pop[ch]) break;
+        end
+    end
+    $display("Queue overlap: arrival=%b pop=%b",cv_queue_clear_arrival,cv_queue_clear_pop);
+    cv_check(cv_queue_clear_arrival==15,"queue reset overlaps a word arrival on every leg");
+    cv_check(cv_queue_clear_pop==15,"queue reset overlaps a nonempty read on every leg");
+    cv_reset(0);
+endtask
+
 // Keep a complete second command queued while a fault waits behind a frame.
 // The decoder must accept that command at RX index zero without dispatching a
 // fault packet over its words. All stimulus enters through USB and FAULTN.
