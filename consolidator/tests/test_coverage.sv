@@ -275,24 +275,33 @@ task automatic cv_registers();
     cv_write(16'hffff,16'hdead);cv_expect(16'hffff,0);cv_expect(4,16'h5555);
 endtask
 
-task automatic cv_identity_ready(input integer block_id);
-    reg [15:0] status;
+task automatic cv_identity_done(output reg [15:0] status);
     integer polls;
-    cv_write(16'h61,block_id);
     polls=0;
     do begin
         #10000; cv_read(16'h62,status); polls++;
-    end while(status==2 && polls<2000);
-    cv_check(status==1,"identity completed within 20 ms");
+    end while(status[1] && polls<4000);
+    cv_check(!status[1],"identity read ends within 40 ms");
+endtask
+task automatic cv_identity_words();
+    cv_expect(16'h62,1);
+    for(integer i=0;i<32;i++) begin
+        cv_expect(16'h200+i,16'(2*i*256+2*i+1));
+        cv_write(16'h200+i,0);cv_expect(16'h200+i,16'(2*i*256+2*i+1));
+    end
+    for(integer i=0;i<16;i++) cv_expect(16'h220+i,16'((64+2*i)*256+65+2*i));
+    cv_expect(16'h230,16'hdead);cv_expect(16'h231,16'hbeef);
+    cv_expect(16'h232,16'hcafe);cv_expect(16'h233,16'hf00d);
+    cv_expect(16'h234,0);cv_expect(16'h23f,0);cv_expect(16'h240,0);cv_expect(16'h27f,0);
 endtask
 
 task automatic cv_identity();
-    integer length_words;
-    reg [15:0] expected;
-    cv_expect(16'h62,0);cv_expect(16'h200,0);
-    // A build-ID request must wait for the shared RAM, never return microcode.
+    reg [15:0] status;
+    // The read starts at reset. A build-ID request made meanwhile must wait
+    // for the shared RAM, never return microcode.
     dut_con.esn_reader.efb_inst.ack_block=1;
-    cv_write(16'h61,201);
+    cv_reset(1);
+    cv_expect(16'h62,2);cv_expect(16'h200,0);cv_expect(16'h230,0);
     fork
         begin
             wait(dut_con.cmd_dec.state==dut_con.cmd_dec.ST_REG_RD && dut_con.reg_addr==7);
@@ -303,60 +312,45 @@ task automatic cv_identity();
         begin cv_expect(7,dut_con.u_build_id.hash[31:16]);end
     join
     cv_expect(8,dut_con.u_build_id.hash[15:0]);cv_expect(9,{15'b0,dut_con.u_build_id.dirty});
-    cv_expect(16'h62,1);cv_expect(16'h200,16'hdead);
+    // That short acknowledgement stall is within the deadline.
+    cv_identity_done(status);cv_identity_words();
+    // The retired request registers do nothing and read zero.
+    cv_write(16'h61,201);cv_write(16'h63,1);cv_write(16'h64,1);
+    cv_expect(16'h62,1);cv_expect(16'h61,0);cv_expect(16'h63,0);cv_expect(16'h64,0);
+    cv_identity_words();
+    // Soft reset is the retry.
     for(integer round_index=0;round_index<2;round_index++) begin
-        for(integer block_index=200;block_index<=202;block_index++) begin
-            length_words=block_index==200 ? 32 : block_index==201 ? 4 : 16;
-            cv_identity_ready(block_index);
-            cv_expect(16'h63,block_index);cv_expect(16'h64,2*length_words);
-            for(integer i=0;i<length_words;i++) begin
-                if(block_index==201) case(i)
-                    0:expected=16'hdead;1:expected=16'hbeef;
-                    2:expected=16'hcafe;3:expected=16'hf00d;
-                endcase
-                else expected=16'(((block_index==202 ? 64 : 0)+2*i)*256+
-                                  (block_index==202 ? 64 : 0)+2*i+1);
-                cv_expect(16'h200+i,expected);
-                cv_write(16'h200+i,0);cv_expect(16'h200+i,expected);
-            end
-            cv_expect(16'h200+length_words,0);cv_expect(16'h27f,0);
-        end
-        cv_write(16'h61,round_index ? 16'hffff:16'd203);
-        cv_expect(16'h62,4);cv_expect(16'h64,0);cv_expect(16'h200,0);
+        cv_write(0,1);cv_expect(16'h62,2);
+        cv_identity_done(status);cv_identity_words();
     end
-    cv_write(16'h61,0);cv_expect(16'h62,4);cv_expect(16'h64,0);cv_expect(16'h200,0);
-    cv_reset(1);cv_expect(16'h62,0);cv_expect(16'h200,0);
-    // A second request cancels an in-flight read and performs bounded cleanup.
-    // Request through USB while the external EFB model refuses its ACK.
-    dut_con.esn_reader.efb_inst.ack_block=1;
-    cv_write(16'h61,200);cv_expect(16'h62,2);
-    cv_write(16'h61,201);
-    dut_con.esn_reader.efb_inst.ack_block=0;
-    begin
-        reg [15:0] status;
-        integer polls;
-        polls=0;
-        do begin #10000;cv_read(16'h62,status);polls++;end while(status==2 && polls<1000);
-        cv_check(status==4,"overlapping identity request reports error after bounded cleanup");
-        cv_expect(16'h200,0);
-    end
-    cv_identity_ready(201);cv_expect(16'h200,16'hdead);
     cv_check(dut_con.esn_reader.efb_inst.protocol_errors==0,"documented EFB command sequence");
-    for(integer fault=0;fault<3;fault++) begin
-        reg [15:0] status;
-        integer polls;
-        dut_con.esn_reader.efb_inst.ack_block=fault==0;
-        dut_con.esn_reader.efb_inst.tx_block=fault==1;
-        dut_con.esn_reader.efb_inst.rx_block=fault==2;
-        cv_write(16'h61,200);polls=0;
-        do begin #10000;cv_read(16'h62,status);polls++;end while(status[1] && polls<2000);
+    // A fault in either read, of each kind, ends with an error and no data.
+    for(integer phase=0;phase<2;phase++) for(integer fault=0;fault<3;fault++) begin
+        // The read is over before the reset task returns: arm the fault first.
+        fork
+            begin
+                if(phase) begin
+                    wait(!dut_con.rst_n);
+                    wait(dut_con.rst_n && dut_con.esn_reader.ufm_phase);
+                end
+                dut_con.esn_reader.efb_inst.ack_block=fault==0;
+                dut_con.esn_reader.efb_inst.tx_block=fault==1;
+                dut_con.esn_reader.efb_inst.rx_block=fault==2;
+            end
+            cv_reset(phase[0]);
+        join
+        cv_identity_done(status);
         cv_check(status==4,"EFB acknowledgement/TX/RX stall terminates with error");
-        cv_expect(16'h200,0);
+        cv_expect(16'h200,0);cv_expect(16'h220,0);cv_expect(16'h230,0);
         dut_con.esn_reader.efb_inst.ack_block=0;
         dut_con.esn_reader.efb_inst.tx_block=0;
         dut_con.esn_reader.efb_inst.rx_block=0;
-        cv_identity_ready(200);cv_expect(16'h200,16'h0001);
+        cv_write(0,1);cv_identity_done(status);cv_identity_words();
     end
+    // A soft reset during the UFM read discards it and starts again.
+    cv_write(0,1);wait(dut_con.esn_reader.ufm_phase && dut_con.esn_reader.rx_index==50);
+    cv_write(0,1);cv_expect(16'h62,2);cv_expect(16'h200,0);
+    cv_identity_done(status);cv_identity_words();
 endtask
 
 bit cv_waiting_deadline=0;

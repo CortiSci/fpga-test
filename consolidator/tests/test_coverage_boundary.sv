@@ -342,11 +342,24 @@ task automatic cv_shed_decision_held();
             integer command_lead,release_lead;
             // Top up with an ordinary reply; a level below the threshold at a
             // tick commits a frame instead of shedding it.
-            while(cv_tx_level<512) cv_held_reply();
-            wait(dut_con.engine.state==dut_con.engine.S_GAP);
-            wait(dut_con.cmd_dec.state==dut_con.cmd_dec.ST_RX && dut_con.engine.state==dut_con.engine.S_HDR);
+            // Simulators differ in how far a brief release drains: settle the
+            // level between frames until it rests just above the threshold.
+            for(integer settle=0;settle<8;settle++) begin
+                while(cv_tx_level<512) cv_held_reply();
+                if(cv_tx_level>=520) begin
+                    u_ft600q.set_txe_backpressure(0);
+                    wait(cv_tx_level<=516);
+                    u_ft600q.set_txe_backpressure(1);
+                    repeat(64) @(posedge dut_con.clk_48m);
+                end
+                wait(dut_con.engine.state==dut_con.engine.S_GAP);
+                wait(dut_con.cmd_dec.state==dut_con.cmd_dec.ST_RX && dut_con.engine.state==dut_con.engine.S_HDR);
+                if(cv_tx_level>=512 && cv_tx_level<520 && cv_since_tick<cv_tick_period-100) break;
+                $display("SHED settle: level %0d since %0d",cv_tx_level,cv_since_tick);
+                wait(cv_since_tick==1000);
+            end
             cv_check(cv_tx_level>=512 && cv_tx_level<520 && cv_since_tick<cv_tick_period-100,
-                     "FIFO rests at the shed threshold before the tick");
+                     $sformatf("FIFO rests at the shed threshold before the tick: level %0d since %0d",cv_tx_level,cv_since_tick));
             // The reply must own the boundary at the tick; the level must
             // fall one clock later. Each queued word above the threshold
             // delays the fall by one USB clock.

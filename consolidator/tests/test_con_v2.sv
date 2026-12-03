@@ -238,41 +238,35 @@ task automatic run_CU03();
         $display("[CU-03] PASS (fault_latch cleared, FAULT_STATUS=0x%04h)", d);
 endtask
 
-// CU-04: Read silicon identity through the shared flash window.
+// CU-04: Identity is read once after reset and presented at fixed words.
 task automatic run_CU04();
     logic [15:0] m,f,a,d;
     integer polls;
 
 `ifdef CONSOLIDATOR_OMIT_IDENTITY
-    for(integer block_id=200;block_id<=202;block_id++) begin
-        tb_top.u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),16'h0061,16'(block_id));
+    tb_top.u_ft600q.send_command_frame(CMD_MAGIC,flags_rd(),16'h0062,0);
+    tb_top.u_ft600q.wait_response_frame_typed(m,f,a,d);
+    if(d!==4) $fatal(1,"[CU-04] unavailable identity must return error, not valid/busy: %h",d);
+    for(integer word_index=0;word_index<52;word_index++) begin
+        tb_top.u_ft600q.send_command_frame(CMD_MAGIC,flags_rd(),16'h0200+16'(word_index),0);
         tb_top.u_ft600q.wait_response_frame_typed(m,f,a,d);
-        tb_top.u_ft600q.send_command_frame(CMD_MAGIC,flags_rd(),16'h0062,0);
-        tb_top.u_ft600q.wait_response_frame_typed(m,f,a,d);
-        if(d!==4) $fatal(1,"[CU-04] unavailable identity must return error, not valid/busy: %h",d);
-        for(integer word_index=0;word_index<3;word_index++) begin
-            tb_top.u_ft600q.send_command_frame(CMD_MAGIC,flags_rd(),word_index==2 ? 16'h0200 : 16'h0063+16'(word_index),0);
-            tb_top.u_ft600q.wait_response_frame_typed(m,f,a,d);
-            if(d!==0) $fatal(1,"[CU-04] unavailable identity returned data: %h",d);
-        end
+        if(d!==0) $fatal(1,"[CU-04] unavailable identity returned data: %h",d);
     end
     $display("[CU-04] PASS unavailable identity reports immediate error and no data");
 `else
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),16'h0061,201);
-    tb_top.u_ft600q.wait_response_frame_typed(m,f,a,d);
     polls=0;
     do begin
         #10000;
         tb_top.u_ft600q.send_command_frame(CMD_MAGIC,flags_rd(),16'h0062,0);
         tb_top.u_ft600q.wait_response_frame_typed(m,f,a,d);polls++;
-    end while(d==2 && polls<1000);
-    if(d!==1) $fatal(1,"[CU-04] identity request failed: %h",d);
-    for(integer word_index=0;word_index<4;word_index++) begin
+    end while(d[1] && polls<1000);
+    if(d!==1) $fatal(1,"[CU-04] identity read after reset failed: %h",d);
+    for(integer word_index=0;word_index<52;word_index++) begin
         tb_top.u_ft600q.send_command_frame(CMD_MAGIC,flags_rd(),16'h0200+16'(word_index),0);
         tb_top.u_ft600q.wait_response_frame_typed(m,f,a,d);
         if(^d===1'bx) $fatal(1,"[CU-04] identity contains X");
     end
-    $display("[CU-04] PASS full identity read through shared window");
+    $display("[CU-04] PASS whole identity read at fixed words");
 `endif
 endtask
 
