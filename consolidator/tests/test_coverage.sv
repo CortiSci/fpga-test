@@ -4,6 +4,17 @@
 integer cv_checks=0, cv_faults=0, cv_parity_count=0;
 reg [15:0] cv_fault_bits=0;
 integer cv_go=0, cv_rejected=0, cv_rx_stalls=0, cv_spi_starts=0;
+integer cv_fault_rx_boundaries=0, cv_cfg_read_run_overlap=0;
+always @(posedge dut_con.clk_48m) if(dut_con.rst_n) begin
+    if(dut_con.cmd_dec.state==0 && dut_con.cmd_dec.word_idx==0 &&
+       (|dut_con.cmd_dec.fault_pending_flags || |dut_con.cmd_dec.parity_pending) &&
+       dut_con.cmd_dec.rx_valid && dut_con.cmd_dec.rx_ready) cv_fault_rx_boundaries++;
+    if(dut_con.cfg_acq_busy_w) cv_cfg_read_run_overlap++;
+    if(dut_con.cmd_dec.state==0 && !dut_con.cmd_dec.rx_ready)
+        $fatal(1,"RX state must advertise ready");
+    if(dut_con.ctrl_tx_valid && !dut_con.ctrl_early)
+        $fatal(1,"valid control response must own the frame boundary");
+end
 integer cv_events[0:3],cv_bad_headers[0:3],cv_resyncs[0:3];
 integer cv_gap_stops[0:3];
 reg [5:0] cv_release_states[0:3];
@@ -384,6 +395,7 @@ task automatic cv_config();
     end
     cv_write(16'h30,16'haa00);cv_write(16'h31,16'h68);#80000;
     cv_read(16'h35,d);cv_check(d[15:8]==8'h55,"legal ping recovers after unsupported pattern opcodes");
+    cv_read_start_overlap();
 endtask
 
 `include "tests/test_coverage_stream.sv"

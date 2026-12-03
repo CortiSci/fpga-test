@@ -1,3 +1,52 @@
+// Keep a complete second command queued while a fault waits behind a frame.
+// The decoder must accept that command at RX index zero without dispatching a
+// fault packet over its words. All stimulus enters through USB and FAULTN.
+task automatic cv_fault_command_boundary();
+    reg [15:0] d;
+    integer before_hits;
+    cv_reset(0);cv_start();cv_frame(0);cv_frame(1);
+    before_hits=cv_fault_rx_boundaries;
+    wait(dut_con.engine.state==dut_con.engine.S_DATA_WR && dut_con.engine.tick_cnt==100);
+    u_ft600q.send_command_frame(CMD_MAGIC,flags_rd(),6,0);
+    wait(dut_con.cmd_dec.state==dut_con.cmd_dec.ST_TX_WAIT && dut_con.framer_busy);
+    faultn_tb=0;repeat(8) @(posedge dut_con.clk_48m);
+    u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),4,16'hb453);
+    cv_response(flags_rd(),6,d);cv_check(d==2,"first response survives queued command/fault overlap");
+    cv_response(flags_wr(),4,d);cv_check(d==16'hb453,"queued command executes exactly once");
+    cv_expect(4,16'hb453);
+    cv_check(cv_fault_rx_boundaries>before_hits,"pending fault overlaps valid RX at command boundary");
+    cv_check(cv_fault_bits[0],"deferred isolator report reaches the host");
+    cv_frame(0);cv_frame(1);
+    cv_reset(0);
+endtask
+
+task automatic cv_read_start_overlap();
+    reg [15:0] d;
+    integer before_overlap;
+    cv_reset(0);cv_start();cv_frame(0);cv_frame(1);
+    cv_write(16'h140,0);
+    while(u_ft600q.telem_frames_pending()>0) cv_frame(0);
+    // Admit a slow read while stopped, then start RUN before it completes.
+    // This differs from a read submitted against an already-streaming leg.
+    cv_write(16'h60,63);cv_write(16'h30,16'haa00);
+    cv_write(16'h31,16'h68);
+    cv_check(dut_con.cfg_busy_w,"read is still in progress before RUN request");
+    before_overlap=cv_cfg_read_run_overlap;
+    cv_write(16'h140,15);
+    cv_check(cv_cfg_read_run_overlap>before_overlap,"RUN overlaps an admitted read transaction");
+    begin: poll_read_done
+        // Divider 63 needs about 70 us for 24 bits plus reply clocks.
+        for(integer polls=0;polls<1024;polls++) begin
+            cv_read(16'h31,d);
+            if(!d[3]) disable poll_read_done;
+        end
+        $fatal(1,"admitted read did not complete after RUN started");
+    end
+    cv_read(16'h35,d);cv_check(d[15:8]==8'h55,"admitted read keeps its byte-2 reply");
+    cv_write(16'h60,0);cv_frame(0);cv_frame(0);cv_frame(1);
+    cv_reset(0);
+endtask
+
 // Included only by test_coverage.sv, inside tb_top.
 task automatic cv_resets();
     reg [15:0] d;
@@ -331,6 +380,7 @@ endtask
 task automatic cv_fault_overlap();
     reg [15:0] d;
     integer faults_before;
+    cv_fault_command_boundary();
     // A partial command delays fault dispatch; low pin returns high before ACK.
     u_ft600q.send_word(CMD_MAGIC);u_ft600q.send_word(flags_rd());
     wait(dut_con.cmd_dec.word_idx==2);
