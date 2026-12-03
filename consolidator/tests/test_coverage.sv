@@ -188,14 +188,17 @@ task automatic cv_tail_write(input integer ch,input [7:0] opcode,input [7:0] val
     #40000;
     cv_read(16'h0031,d);cv_check(!d[3],"tail write completed");
 endtask
-task automatic cv_start();
+task automatic cv_tails_ready();
     cv_write(16'h0002,15);cv_write(16'h0060,1);
     for(integer ch=0;ch<4;ch++) begin
         cv_tail_write(ch,8'h01,8'h11);
         cv_tail_write(ch,8'h06,8'h01);
         cv_tail_write(ch,8'h02,8'h01);
     end
-    cv_write(16'h0060,0);cv_write(16'h0140,15);
+    cv_write(16'h0060,0);
+endtask
+task automatic cv_start();
+    cv_tails_ready();cv_write(16'h0140,15);
 endtask
 
 function automatic [31:0] cv_crc_word(input [31:0] previous,input [15:0] word_value);
@@ -410,6 +413,7 @@ task automatic cv_config();
 endtask
 
 `include "tests/test_coverage_stream.sv"
+`include "tests/test_coverage_boundary.sv"
 
 initial begin
     @(posedge devrst_n);#1500;
@@ -418,6 +422,7 @@ initial begin
         0:cv_resets(); 1:cv_links(); 2:cv_config(); 3:cv_registers();
         4:cv_usb_pressure(); 5:cv_fault_overlap(); 6:cv_counters(); 7:cv_identity();
         8:cv_queue_reset_overlap();
+        9:cv_frame_boundaries();
     endcase
     $display("RESULTS: %0d passed, 0 failed",cv_checks);
     $display("STATUS: PASS");$finish;
@@ -431,7 +436,7 @@ initial begin : progress_timeout
     end
 end
 initial begin
-    if (`COVERAGE_CASE==8) #1_200_000_000; else #300_000_000;
+    if (`COVERAGE_CASE==8 || `COVERAGE_CASE==9) #1_200_000_000; else #300_000_000;
     $fatal(1,"coverage case %0d timeout",`COVERAGE_CASE);
 end
 `endif
