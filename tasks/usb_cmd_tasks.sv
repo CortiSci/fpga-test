@@ -52,7 +52,7 @@ package usb_cmd_pkg;
     localparam logic [15:0] REG_SPI_CFG_RD23   = 16'h0035;  // RO: [15:8]=rx_byte2(response) [7:0]=rx_byte3
     localparam logic [15:0] REG_SPI_CFG_RD45   = 16'h0036;  // RO: [15:8]=rx_byte4 [7:0]=rx_byte5
 
-    // Per-channel registers: base + (ch × 0x10), ch = 0..3 (LEG5..LEG8)
+    // Per-channel registers: base + (ch × 0x10), ch = 0..3 (LEG1..LEG4)
     localparam logic [15:0] REG_CH0_CTRL       = 16'h0100;  // RW: [0]=run [1]=local_rst
     localparam logic [15:0] REG_CH0_STATUS     = 16'h0101;  // RO: [0]=empty [1]=full [7]=overflow
     localparam logic [15:0] REG_CH0_WORD_CNT   = 16'h0102;  // RO: [9:0]=word count

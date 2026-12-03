@@ -187,7 +187,7 @@ python -B fpga-test/emulator/probe_impedance_timing.py --exe "Software Emulator/
 Omit `--shim` for direct pipe transport. Default `--lanes 16` covers all lanes;
 default capture is four frames. `--delay-ms 100` delays consuming data after
 RUN acknowledgement (with the shim, this also pauses actual host reads).
-`--leg 0` selects only LEG5, including the enable mask. `--dwell-ms 10`
+`--leg 0` selects only LEG1, including the enable mask. `--dwell-ms 10`
 uses a wall-clock capture interval; none of these are hardware timing promises.
 
 Saved results and binary hashes: `impedance_timing_probe_20261008.json`.
@@ -201,7 +201,7 @@ All seven recorded runs passed (7,680 electrode measurements):
 | Current emulator and shim, immediate reads | 512 | Pass |
 | Current emulator and shim, 100 ms read delay | 512 | Pass |
 | Current emulator and shim, 50 ms dwell | 512 | Pass |
-| Current emulator and shim, LEG5, all lanes, 10 ms dwell | 1024 | Pass |
+| Current emulator and shim, LEG1, all lanes, 10 ms dwell | 1024 | Pass |
 
 No CRC errors, wrong active rows, missing measurements, or unexpected swings
 were detected in these runs. The shim variants use synchronous FT_ReadPipe /

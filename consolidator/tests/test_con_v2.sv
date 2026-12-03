@@ -26,7 +26,7 @@ localparam logic [15:0] REG_SPI_CLK_DIV   = 16'h0060;
 // spi_cfg_xact — composite SPI_CFG passthrough helper.
 //
 // Arguments:
-//   ch_sel   : 0-3 (Tail FPGA channel; 0=LEG5)
+//   ch_sel   : 0-3 (Tail FPGA channel; 0=LEG1)
 //   tx_bytes : [0]=opcode, [1..5]=subsequent bytes (zero-pad unused slots)
 //   n_bytes  : transaction length 1-6; 0 aliases to 2 in hardware (back-compat)
 //   rx_bytes : captured MISO bytes — [0,1]=wd_sts (always); [2]=first real response

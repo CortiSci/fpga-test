@@ -16,14 +16,14 @@ module tb_netlist;
         .USB_FIFO_D(data), .USB_FIFO_BE(be), .USB_FIFO_RXF_N(rxf),
         .USB_FIFO_TXE_N(txe), .USB_FIFO_RD_N(rd), .USB_FIFO_WR_N(wr),
         .USB_FIFO_OE_N(oe), .USB_RESET_N(usbreset), .LEDn_0(led),
-        .SPI_MISO_LEG5(tail_miso[0]),.SPI_MISO_LEG6(tail_miso[1]),
-        .SPI_MISO_LEG7(tail_miso[2]),.SPI_MISO_LEG8(tail_miso[3]),
-        .SPI_MOSI_LEG5(tail_mosi[0]),.SPI_MOSI_LEG6(tail_mosi[1]),
-        .SPI_MOSI_LEG7(tail_mosi[2]),.SPI_MOSI_LEG8(tail_mosi[3]),
-        .SPI_SCLK_LEG5(tail_sclk[0]),.SPI_SCLK_LEG6(tail_sclk[1]),
-        .SPI_SCLK_LEG7(tail_sclk[2]),.SPI_SCLK_LEG8(tail_sclk[3]),
-        .SPI_SS_LEG5(tail_ss[0]),.SPI_SS_LEG6(tail_ss[1]),
-        .SPI_SS_LEG7(tail_ss[2]),.SPI_SS_LEG8(tail_ss[3]));
+        .SPI_MISO_LEG1(tail_miso[0]),.SPI_MISO_LEG2(tail_miso[1]),
+        .SPI_MISO_LEG3(tail_miso[2]),.SPI_MISO_LEG4(tail_miso[3]),
+        .SPI_MOSI_LEG1(tail_mosi[0]),.SPI_MOSI_LEG2(tail_mosi[1]),
+        .SPI_MOSI_LEG3(tail_mosi[2]),.SPI_MOSI_LEG4(tail_mosi[3]),
+        .SPI_SCLK_LEG1(tail_sclk[0]),.SPI_SCLK_LEG2(tail_sclk[1]),
+        .SPI_SCLK_LEG3(tail_sclk[2]),.SPI_SCLK_LEG4(tail_sclk[3]),
+        .SPI_SS_LEG1(tail_ss[0]),.SPI_SS_LEG2(tail_ss[1]),
+        .SPI_SS_LEG3(tail_ss[2]),.SPI_SS_LEG4(tail_ss[3]));
     for(genvar ch=0;ch<4;ch++) begin: tails
         netlist_tail_source #(.INDEX(ch)) source(reset_n,mclk,tail_sclk[ch],tail_ss[ch],tail_mosi[ch],tail_miso[ch]);
     end

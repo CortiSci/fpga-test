@@ -19,7 +19,7 @@
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helper: configure one Tail FPGA channel via SPI_CFG and arm streaming.
-//   ch    : 0-3 (leg index: 0=LEG5)
+//   ch    : 0-3 (leg index: 0=LEG1)
 // SPI_EN_MASK for the channel must already be set before calling.
 // Leaves ch_run UNSET (call CH_CTRL or ACQ_ALL_RUN afterwards).
 // ─────────────────────────────────────────────────────────────────────────────

@@ -311,9 +311,9 @@ endtask
 `ifdef RUN_LEG_PAUSE
 // ---------------------------------------------------------------------------
 // LEG-PAUSE — one streaming leg stops delivering for ~1 ms while the other
-// keeps going, then resumes.  2026-09-10 16:28 recording (legs 5+8, raw): LEG5
+// keeps going, then resumes.  2026-09-10 16:28 recording (legs 5+8, raw): LEG1
 // went silent, the engine waited two frame ticks, the dead-leg escape released
-// and un-aligned LEG5 (LEG8 overflowed and re-anchored meanwhile); LEG5's
+// and un-aligned LEG1 (LEG4 overflowed and re-anchored meanwhile); LEG1's
 // receiver had never lost its anchor, so when its words resumed the engine
 // re-admitted it at a 16-slot boundary with the FIFO head at an arbitrary word:
 // 151 and 313 frames of UNFLAGGED data at plane offsets 12 and 3, until an
@@ -380,7 +380,7 @@ task automatic run_LEG_PAUSE();
     for (k = 0; k < N_PAUSE; k++) begin
         // steady state
         for (i = 0; i < 3; i++) begin hx_grab_frame(hdr); frame_no++; hx_judge_frame(frame_no, n_pass, n_fail, all_clean); end
-        $display("[LEG-PAUSE] pause %0d: LEG5's ASIC clock off for %0d us (LEG8 keeps streaming)  t=%0t", k, pause_ns[k] / 1000, $time);
+        $display("[LEG-PAUSE] pause %0d: LEG1's ASIC clock off for %0d us (LEG4 keeps streaming)  t=%0t", k, pause_ns[k] / 1000, $time);
         cfg_write2(2'd0, 8'h01, 8'h01);              // tail 0 CTRL: RO_RSTn=1, MCLK_EN=0 -> no RO1_CLK -> no words
         #(pause_ns[k]);
         cfg_write2(2'd0, 8'h01, 8'h11);              // clock back

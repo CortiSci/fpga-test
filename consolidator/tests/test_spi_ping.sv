@@ -32,10 +32,10 @@ task automatic run_spi_ping_ch(input int ch);
     string       leg;
 
     case (ch)
-        0: leg = "LEG5";
-        1: leg = "LEG6";
-        2: leg = "LEG7";
-        3: leg = "LEG8";
+        0: leg = "LEG1";
+        1: leg = "LEG2";
+        2: leg = "LEG3";
+        3: leg = "LEG4";
         default: leg = "???";
     endcase
 
@@ -112,7 +112,7 @@ task automatic run_spi_ping_ch(input int ch);
     #1000;
 endtask
 
-task automatic run_SP01(); run_spi_ping_ch(0); endtask  // LEG5
-task automatic run_SP02(); run_spi_ping_ch(1); endtask  // LEG6
-task automatic run_SP03(); run_spi_ping_ch(2); endtask  // LEG7
-task automatic run_SP04(); run_spi_ping_ch(3); endtask  // LEG8
+task automatic run_SP01(); run_spi_ping_ch(0); endtask  // LEG1
+task automatic run_SP02(); run_spi_ping_ch(1); endtask  // LEG2
+task automatic run_SP03(); run_spi_ping_ch(2); endtask  // LEG3
+task automatic run_SP04(); run_spi_ping_ch(3); endtask  // LEG4

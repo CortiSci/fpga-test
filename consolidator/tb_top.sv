@@ -133,53 +133,27 @@ module tb_top;
         .USB_RESET_N       (usb_reset_n),
         .USB_GPIO          (usb_gpio),
 
-        // Active SPI channels: LEG5=ch0, LEG6=ch1, LEG7=ch2, LEG8=ch3
-        .SPI_MISO_LEG5     (spi_miso_test[0]),
-        .SPI_MOSI_LEG5     (spi_mosi_c2t[0]),
-        .SPI_SCLK_LEG5     (spi_sclk_c2t[0]),
-        .SPI_SS_LEG5       (spi_ss_c2t[0]),
+        // Active SPI channels: LEG1=ch0, LEG2=ch1, LEG3=ch2, LEG4=ch3
+        .SPI_MISO_LEG1     (spi_miso_test[0]),
+        .SPI_MOSI_LEG1     (spi_mosi_c2t[0]),
+        .SPI_SCLK_LEG1     (spi_sclk_c2t[0]),
+        .SPI_SS_LEG1       (spi_ss_c2t[0]),
 
-        .SPI_MISO_LEG6     (spi_miso_test[1]),
-        .SPI_MOSI_LEG6     (spi_mosi_c2t[1]),
-        .SPI_SCLK_LEG6     (spi_sclk_c2t[1]),
-        .SPI_SS_LEG6       (spi_ss_c2t[1]),
+        .SPI_MISO_LEG2     (spi_miso_test[1]),
+        .SPI_MOSI_LEG2     (spi_mosi_c2t[1]),
+        .SPI_SCLK_LEG2     (spi_sclk_c2t[1]),
+        .SPI_SS_LEG2       (spi_ss_c2t[1]),
 
-        .SPI_MISO_LEG7     (spi_miso_test[2]),
-        .SPI_MOSI_LEG7     (spi_mosi_c2t[2]),
-        .SPI_SCLK_LEG7     (spi_sclk_c2t[2]),
-        .SPI_SS_LEG7       (spi_ss_c2t[2]),
+        .SPI_MISO_LEG3     (spi_miso_test[2]),
+        .SPI_MOSI_LEG3     (spi_mosi_c2t[2]),
+        .SPI_SCLK_LEG3     (spi_sclk_c2t[2]),
+        .SPI_SS_LEG3       (spi_ss_c2t[2]),
 
-        .SPI_MISO_LEG8     (spi_miso_test[3]),
-        .SPI_MOSI_LEG8     (spi_mosi_c2t[3]),
-        .SPI_SCLK_LEG8     (spi_sclk_c2t[3]),
-        .SPI_SS_LEG8       (spi_ss_c2t[3])
+        .SPI_MISO_LEG4     (spi_miso_test[3]),
+        .SPI_MOSI_LEG4     (spi_mosi_c2t[3]),
+        .SPI_SCLK_LEG4     (spi_sclk_c2t[3]),
+        .SPI_SS_LEG4       (spi_ss_c2t[3])
 
-`ifndef CONSOLIDATOR_CONNECTED_LEGS_ONLY
-        ,
-        // Reserve SPI channels — outputs left open, MISO inputs tied 0
-        .SPI_MISO_LEG1     (),           // output in V2
-        .SPI_MOSI_LEG1     (),
-        .SPI_SCLK_LEG1     (),
-        .SPI_SS_LEG1       (),
-
-        .SPI_MISO_LEG2     (1'b0),       // input
-        .SPI_MOSI_LEG2     (),
-        .SPI_SCLK_LEG2     (),
-        .SPI_SS_LEG2       (),
-
-        .SPI_MISO_LEG3     (1'b0),       // input
-        .SPI_MOSI_LEG3     (),
-        .SPI_SCLK_LEG3     (),
-        .SPI_SS_LEG3       (),
-
-        .SPI_MOSI_LEG4     (),
-        .SPI_SS_LEG4       (),
-
-        .SPI_MISO_LEG9     (),           // output in V2
-        .SPI_MOSI_LEG9     (),
-        .SPI_SCLK_LEG9     (),
-        .SPI_SS_LEG9       ()
-`endif
     );
 
     // =========================================================================

@@ -1,7 +1,7 @@
 `timescale 1ns/1ps
 // Regression for the reproduced partial-packet pauses, registered in CI.
 // Real leg FIFO, telemetry engine, CRC, TX CDC and phased USB mover. Physical
-// 50/66.667 MHz clocks, normal 2.56 Mword/s legs, LEG7 inactive. No host limit.
+// 50/66.667 MHz clocks, normal 2.56 Mword/s legs, LEG3 inactive. No host limit.
 module tb_usb_packetization;
     reg clk=0, usb_clk=0, rst_n=0, start=0;
     always #10 clk=~clk;

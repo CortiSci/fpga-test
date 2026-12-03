@@ -27,7 +27,7 @@
 //     (2.2 % of frames -- the engine missing ticks with the CDC full) and the
 //     16-word leg FIFOs overflowing every ~6 frames.  No buffer depth fixes a
 //     steady deficit; it only sets the spill period.
-//   * LEG7 is a KNOWN-BROKEN tail (Jeremy: "leg 7 is busted -- ignore it").  It
+//   * LEG3 is a KNOWN-BROKEN tail (Jeremy: "leg 7 is busted -- ignore it").  It
 //     was enabled and never anchored (ph=1023 + undf on all 25,924 frames).  The
 //     bench keeps it dead only because that is the recorded condition, and uses
 //     the dead-vs-alive comparison as a CONTROL: does a dead enabled leg make the
@@ -36,17 +36,17 @@
 // Two windows under the SAME link model -- the FT600 drained at the recorded
 // host ceiling (set_txe_drain_limit 152 = ~20.1 MB/s) against the engine's
 // 155.5 (20.5 MB/s) fill, a smooth host, no hiccups:
-//   D  LEG7 enabled but CLOCKLESS from bring-up (CTRL RO_RSTn=1, MCLK_EN=0 ->
+//   D  LEG3 enabled but CLOCKLESS from bring-up (CTRL RO_RSTn=1, MCLK_EN=0 ->
 //      no RO1_CLK -> no words -> never anchors), as recorded.  Healthy = 5, 6, 8.
-//   A  LEG7's clock turned on so it anchors and streams; the same three legs
+//   A  LEG3's clock turned on so it anchors and streams; the same three legs
 //      measured again.  D vs A isolates whether a dead enabled leg AGGRAVATES the
 //      others (the escape/tick logic) or whether this is bandwidth alone.
 //
 // Contract (what must hold) and measurement (what a fix must move):
-//   DLC-01 with LEG7 dead the healthy legs must not drop at all. Failed on the
+//   DLC-01 with LEG3 dead the healthy legs must not drop at all. Failed on the
 //          original RTL -- the recording's defect. Reports the rate and split.
 //   DLC-02 a dead enabled leg must not aggravate the healthy legs: drops with
-//          LEG7 dead <= 1.5x drops with LEG7 alive (+3 for small samples).
+//          LEG3 dead <= 1.5x drops with LEG3 alive (+3 for small samples).
 //   DLC-03 the dead leg is flagged (undf) and reports 1023 on EVERY frame -- an
 //          enabled leg that never anchors is never presented as data.
 //   DLC-04 frame counter never repeats; every alignment change is flagged (a
@@ -110,7 +110,7 @@ endtask
 
 task automatic run_DEAD_LEG_CEILING();
     localparam logic [3:0] MASK           = 4'hF;   // all four enabled, as recorded
-    localparam int         DEAD_CH        = 2;      // LEG7: enabled, TELEM_EN on, ASIC clock never runs
+    localparam int         DEAD_CH        = 2;      // LEG3: enabled, TELEM_EN on, ASIC clock never runs
     localparam logic [3:0] HEALTHY        = 4'hB;   // legs 5, 6, 8
     // Three tail banks absorb the old short 2% deficit without loss. Increase
     // the deficit rather than extending simulation until that storage fills.
@@ -130,23 +130,23 @@ task automatic run_DEAD_LEG_CEILING();
     logic [15:0] m, f, a, d, hdr;
     logic [47:0] tx, rx;
     int  n_pass = 0, n_fail = 0, n_flush, frame_no = 0, i, ch, all_clean, last_cnt;
-    int  lf_d, dr_d, re_d, pu_d, mu_d, sk_d, du_d, un_d, dok_d, dbad_d;   // window D: LEG7 dead
-    int  lf_a, dr_a, re_a, pu_a, mu_a, sk_a, du_a, un_a, dok_a, dbad_a;   // window A: LEG7 alive
+    int  lf_d, dr_d, re_d, pu_d, mu_d, sk_d, du_d, un_d, dok_d, dbad_d;   // window D: LEG3 dead
+    int  lf_a, dr_a, re_a, pu_a, mu_a, sk_a, du_a, un_a, dok_a, dbad_a;   // window A: LEG3 alive
     int  bp_ev, bp_cy, bp_wd;
     real rate_d, rate_a;
 
     $display("");
-    $display("[SA-DEADLEG] the 2026-09-18 13:01 drops: four legs enabled, LEG7 enabled but clockless, the link ~2%% short of the stream (drain %0d vs fill 155.5 words/kcycle), smooth host", DRAIN_X1000);
+    $display("[SA-DEADLEG] the 2026-09-18 13:01 drops: four legs enabled, LEG3 enabled but clockless, the link ~2%% short of the stream (drain %0d vs fill 155.5 words/kcycle), smooth host", DRAIN_X1000);
 
     tb_top.tail_ch[0].asic_model.data_mode = MODE_UNIQUE;
     tb_top.tail_ch[1].asic_model.data_mode = MODE_UNIQUE;
     tb_top.tail_ch[2].asic_model.data_mode = MODE_UNIQUE;
     tb_top.tail_ch[3].asic_model.data_mode = MODE_UNIQUE;
-    hx_armed_mask  = HEALTHY;                     // hx_judge_frame judges the healthy legs; LEG7 is judged separately
+    hx_armed_mask  = HEALTHY;                     // hx_judge_frame judges the healthy legs; LEG3 is judged separately
     hx_excuse_mask = 3'b101;                      // undf or par excuse wrong data; sticky ovf does not
     for (ch = 0; ch < 4; ch++) begin dlc_prev_ph[ch] = -1; dlc_prev_1023[ch] = 0; end
 
-    // ---- bring-up as the tool does it, LEG7 without its ASIC clock ---------
+    // ---- bring-up as the tool does it, LEG3 without its ASIC clock ---------
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, {12'h0, MASK});
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h001F);
@@ -156,13 +156,13 @@ task automatic run_DEAD_LEG_CEILING();
         if (ch == DEAD_CH) tx = 48'h01_01_00_00_00_00;   // CTRL: RO_RSTn=1, MCLK_EN=0 -> no RO1_CLK: the dead leg
         else               tx = 48'h01_11_00_00_00_00;   // CTRL: RO_RSTn + MCLK_EN
         spi_cfg_xact_packed(ch[1:0], tx, 3'd2, rx);
-        tx = 48'h02_01_00_00_00_00; spi_cfg_xact_packed(ch[1:0], tx, 3'd2, rx);   // TELEM_EN normal (LEG7 too, as recorded)
+        tx = 48'h02_01_00_00_00_00; spi_cfg_xact_packed(ch[1:0], tx, 3'd2, rx);   // TELEM_EN normal (LEG3 too, as recorded)
     end
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), 16'h0140, {12'h0, MASK});   // ACQ_ALL_RUN
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     tb_top.u_ft600q.discard_tx_capture(n_flush);
 
-    // ---- settle: the healthy legs all-clean, LEG7 un-anchored ---------------
+    // ---- settle: the healthy legs all-clean, LEG3 un-anchored ---------------
     hx_grab_frame(hdr);
     all_clean = 0;
     for (i = 0; i < RECOVER_FRAMES && !all_clean; i++) begin
@@ -170,10 +170,10 @@ task automatic run_DEAD_LEG_CEILING();
         hx_judge_frame(frame_no, n_pass, n_fail, all_clean);
     end
     if (!all_clean) begin n_fail++; $display("[SA-DEADLEG] FAIL start-up: healthy legs never all-clean within %0d frames", RECOVER_FRAMES); end
-    $display("[SA-DEADLEG] start-up: healthy legs clean after %0d frame(s); LEG7 phase word %04h (%s)",
+    $display("[SA-DEADLEG] start-up: healthy legs clean after %0d frame(s); LEG3 phase word %04h (%s)",
              i, hx_phase[DEAD_CH], ((hx_phase[DEAD_CH] & 16'h03FF) == 1023 && hx_phase[DEAD_CH][12]) ? "un-anchored + undf, as recorded" : "UNEXPECTED");
 
-    // ---- window D: LEG7 dead, the link deficit on --------------------------------
+    // ---- window D: LEG3 dead, the link deficit on --------------------------------
     tb_top.u_ft600q.set_txe_drain_limit(DRAIN_X1000, 2048);
     for (i = 0; i < DEFICIT_LEADIN; i++) begin hx_grab_frame(hdr); frame_no++; end   // credit runs out, spill cadence settles
     for (ch = 0; ch < 4; ch++) if (HEALTHY[ch]) dlc_prev_ph[ch] = hx_phase[ch] & 16'h03FF;
@@ -183,16 +183,16 @@ task automatic run_DEAD_LEG_CEILING();
     tb_top.u_ft600q.set_txe_drain_limit(0, 2048);
     tb_top.u_ft600q.get_bp_stats(bp_ev, bp_cy, bp_wd);
     rate_d = (lf_d > 0) ? 100.0 * dr_d / lf_d : 0.0;
-    $display("[SA-DEADLEG] window D (LEG7 DEAD): %0d forced-stall event(s) (the rate limiter is not counted), %0d us; healthy leg-frames %0d, DROPPED %0d (%.1f%%): %0d re-anchor, %0d pure underrun; %0d frame(s) with >=2 legs; counter skipped %0d, repeated %0d; LEG7 flagged+1023 on %0d/%0d frames",
+    $display("[SA-DEADLEG] window D (LEG3 DEAD): %0d forced-stall event(s) (the rate limiter is not counted), %0d us; healthy leg-frames %0d, DROPPED %0d (%.1f%%): %0d re-anchor, %0d pure underrun; %0d frame(s) with >=2 legs; counter skipped %0d, repeated %0d; LEG3 flagged+1023 on %0d/%0d frames",
              bp_ev, bp_cy / 66, lf_d, dr_d, rate_d, re_d, pu_d, mu_d, sk_d, du_d, dok_d, WINDOW_FRAMES);
 
-    // ---- settle (link unlimited), then bring LEG7 alive -----------------------------
+    // ---- settle (link unlimited), then bring LEG3 alive -----------------------------
     all_clean = 0;
     for (i = 0; i < RECOVER_FRAMES && !all_clean; i++) begin
         hx_grab_frame(hdr); frame_no++;
         hx_judge_frame(frame_no, n_pass, n_fail, all_clean);
     end
-    // CTRL 0x11 (RO_RSTn + MCLK_EN) to LEG7 while its RUN is set.  spi_cfg_xact
+    // CTRL 0x11 (RO_RSTn + MCLK_EN) to LEG3 while its RUN is set.  spi_cfg_xact
     // is the read-mode form (rw=0, C-07) and did not take effect on a running
     // leg; use the write-mode form the pause/dies benches use mid-stream
     // (WDATA, then a control word with rw=1 go=1 n=2), which does.
@@ -200,10 +200,10 @@ task automatic run_DEAD_LEG_CEILING();
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), 16'h0031, spi_cfg_ctrl_word(2'd2, 1'b1, 1'b1, 3'd2));
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    #100_000;                                              // the transaction completes; LEG7's ASIC clock starts
+    #100_000;                                              // the transaction completes; LEG3's ASIC clock starts
     // A leg whose ASIC clock was OFF when RUN was set starts on its own once the
     // clock appears (no RUN re-arm needed -- measured).  Two unjudged frames let
-    // the first words arrive; the settle below then judges LEG7 with the rest.
+    // the first words arrive; the settle below then judges LEG3 with the rest.
     hx_grab_frame(hdr); frame_no++;
     hx_grab_frame(hdr); frame_no++;
     hx_armed_mask = 4'hF;
@@ -212,8 +212,8 @@ task automatic run_DEAD_LEG_CEILING();
         hx_grab_frame(hdr); frame_no++;
         hx_judge_frame(frame_no, n_pass, n_fail, all_clean);
     end
-    if (!all_clean) begin n_fail++; $display("[SA-DEADLEG] FAIL LEG7 never anchored within %0d frames after its clock was enabled", RECOVER_FRAMES); end
-    $display("[SA-DEADLEG] LEG7 clock on: all four legs clean after %0d frame(s), LEG7 phase %0d", i, hx_phase[DEAD_CH] & 16'h03FF);
+    if (!all_clean) begin n_fail++; $display("[SA-DEADLEG] FAIL LEG3 never anchored within %0d frames after its clock was enabled", RECOVER_FRAMES); end
+    $display("[SA-DEADLEG] LEG3 clock on: all four legs clean after %0d frame(s), LEG3 phase %0d", i, hx_phase[DEAD_CH] & 16'h03FF);
 
     // ---- window A: all four alive, the SAME three legs measured under the same deficit ----
     tb_top.u_ft600q.set_txe_drain_limit(DRAIN_X1000, 2048);
@@ -225,20 +225,20 @@ task automatic run_DEAD_LEG_CEILING();
     tb_top.u_ft600q.set_txe_drain_limit(0, 2048);
     tb_top.u_ft600q.get_bp_stats(bp_ev, bp_cy, bp_wd);
     rate_a = (lf_a > 0) ? 100.0 * dr_a / lf_a : 0.0;
-    $display("[SA-DEADLEG] window A (LEG7 ALIVE): %0d forced-stall event(s) total (the rate limiter is not counted), %0d us; healthy leg-frames %0d, DROPPED %0d (%.1f%%): %0d re-anchor, %0d pure underrun; %0d frame(s) with >=2 legs; counter skipped %0d, repeated %0d",
+    $display("[SA-DEADLEG] window A (LEG3 ALIVE): %0d forced-stall event(s) total (the rate limiter is not counted), %0d us; healthy leg-frames %0d, DROPPED %0d (%.1f%%): %0d re-anchor, %0d pure underrun; %0d frame(s) with >=2 legs; counter skipped %0d, repeated %0d",
              bp_ev, bp_cy / 66, lf_a, dr_a, rate_a, re_a, pu_a, mu_a, sk_a, du_a);
 
     // ---- verdicts -----------------------------------------------------------------
     if (dr_d == 0) begin
-        n_pass++; $display("[DLC-01] PASS with LEG7 dead the healthy legs did not drop in %0d leg-frames", lf_d);
+        n_pass++; $display("[DLC-01] PASS with LEG3 dead the healthy legs did not drop in %0d leg-frames", lf_d);
     end else begin
-        n_fail++; $display("[DLC-01] FAIL with LEG7 dead the healthy legs DROPPED %0d of %0d leg-frames (%.1f%%): %0d re-anchor + %0d pure underrun, %0d frame(s) hit >=2 legs together, frame counter skipped %0d -- the recording's drops (it lost ~19%% of healthy leg-frames and 2.2%% of frames to a ~2%% link deficit)",
+        n_fail++; $display("[DLC-01] FAIL with LEG3 dead the healthy legs DROPPED %0d of %0d leg-frames (%.1f%%): %0d re-anchor + %0d pure underrun, %0d frame(s) hit >=2 legs together, frame counter skipped %0d -- the recording's drops (it lost ~19%% of healthy leg-frames and 2.2%% of frames to a ~2%% link deficit)",
                            dr_d, lf_d, rate_d, re_d, pu_d, mu_d, sk_d);
     end
     if (dr_d * 2 <= dr_a * 3 + 6) begin
-        n_pass++; $display("[DLC-02] PASS a dead enabled leg does not aggravate the others: %.1f%% dropped with LEG7 dead vs %.1f%% alive -- the drops are the link deficit, not the dead leg", rate_d, rate_a);
+        n_pass++; $display("[DLC-02] PASS a dead enabled leg does not aggravate the others: %.1f%% dropped with LEG3 dead vs %.1f%% alive -- the drops are the link deficit, not the dead leg", rate_d, rate_a);
     end else begin
-        n_fail++; $display("[DLC-02] FAIL a dead enabled leg AGGRAVATES the healthy legs: %.1f%% dropped with LEG7 dead vs %.1f%% alive (%0d vs %0d of %0d leg-frames) -- the escape/tick logic, not just bandwidth", rate_d, rate_a, dr_d, dr_a, lf_d);
+        n_fail++; $display("[DLC-02] FAIL a dead enabled leg AGGRAVATES the healthy legs: %.1f%% dropped with LEG3 dead vs %.1f%% alive (%0d vs %0d of %0d leg-frames) -- the escape/tick logic, not just bandwidth", rate_d, rate_a, dr_d, dr_a, lf_d);
     end
     if (dbad_d == 0 && dok_d == WINDOW_FRAMES) begin
         n_pass++; $display("[DLC-03] PASS the dead leg is flagged (undf) and un-anchored (1023) on all %0d frames -- never presented as data", dok_d);
@@ -268,7 +268,7 @@ task automatic run_DEAD_LEG_CEILING();
     else begin n_fail++; $display("[SA-DEADLEG] FAIL no all-correct frame within %0d frames after the deficit", RECOVER_FRAMES); end
 
     $display("");
-    $display("[SA-DEADLEG] MEASURED: healthy-leg drop rate %.1f%% with LEG7 dead (%0d re-anchor / %0d pure underrun / %0d multi-leg frames, %0d counter skips) vs %.1f%% with LEG7 alive; recording: ~19%%, 60/40 split, 74%% multi-leg, 2.2%% frames skipped",
+    $display("[SA-DEADLEG] MEASURED: healthy-leg drop rate %.1f%% with LEG3 dead (%0d re-anchor / %0d pure underrun / %0d multi-leg frames, %0d counter skips) vs %.1f%% with LEG3 alive; recording: ~19%%, 60/40 split, 74%% multi-leg, 2.2%% frames skipped",
              rate_d, re_d, pu_d, mu_d, sk_d, rate_a);
     if (n_fail == 0) $display("[SA-DEADLEG] PASS — %0d checks", n_pass);
     else             $display("[SA-DEADLEG] FAIL — %0d check(s) failed (%0d passed)", n_fail, n_pass);

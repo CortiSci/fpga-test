@@ -1,6 +1,6 @@
 `ifdef RUN_SINGLE_LEG
 // One-leg USB integration test.  The assembly contains exactly one ASIC and
-// one Tail (LEG5); the other Consolidator MISO pins use their board pull-down.
+// one Tail (LEG1); the other Consolidator MISO pins use their board pull-down.
 // All setup and observation use the FT600Q USB boundary.
 
 task automatic single_leg_tail_write(input logic [7:0] opcode, input logic [7:0] value);
@@ -25,7 +25,7 @@ task automatic run_SA_SINGLE_LEG_ACED();
     logic [15:0] expected_plane;
     integer i, n_fail, n_pass, n_flush;
 
-    $display("[SA-SINGLE-LEG] USB -> LEG5 Tail -> ASIC -> V3 telemetry");
+    $display("[SA-SINGLE-LEG] USB -> LEG1 Tail -> ASIC -> V3 telemetry");
     tb_top.tail_ch[0].active_tail.asic_model.constant_val = EXPECTED;
     tb_top.tail_ch[0].active_tail.asic_model.data_mode    = MODE_CONSTANT;
 
