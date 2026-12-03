@@ -734,11 +734,12 @@ task automatic run_FAULT_MID_CMD();
                 faultn_tb = 1'b0;
                 #2_000;
             end
-            // Both packets must appear within WAIT_FRAMES of stream; keep judging the stream.
-            for (i = 0; i < WAIT_FRAMES && (tb_top.u_ft600q.ctrl_wr_ptr - tb_top.u_ft600q.ctrl_rd_ptr) < 8; i++) begin
-                hx_grab_frame(hdr); frame_no++;
-                hx_judge_frame(frame_no, n_pass, n_fail, all_clean);
-            end
+            // The fault stops acquisition, so no further frames mark time. Both
+            // packets must appear within WAIT_FRAMES frame periods (400 us each).
+            for (i = 0; i < WAIT_FRAMES * 40 && (tb_top.u_ft600q.ctrl_wr_ptr - tb_top.u_ft600q.ctrl_rd_ptr) < 8; i++)
+                #10_000;
+            if (tb_top.dut_con.ch_run !== 4'h0) begin n_fail++; $display("[FAULT-MID-CMD] FAIL %s%0d: RUN %h after the fault (expected 0)", (shape == 0) ? "A" : "B", k, tb_top.dut_con.ch_run); end
+            else n_pass++;
             faultn_tb = 1'b1;
             if (shape == 1) tb_top.u_ft600q.set_rxf_packet_gap(0, 12);
             words = tb_top.u_ft600q.ctrl_wr_ptr - tb_top.u_ft600q.ctrl_rd_ptr;
@@ -793,6 +794,9 @@ task automatic run_FAULT_MID_CMD();
             tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
             if (d !== 16'hCEFA) begin n_fail++; $display("[FAULT-MID-CMD] FAIL %s%0d: TOKEN_HI = 0x%04h after the episode (expected 0xCEFA untouched)", (shape == 0) ? "A" : "B", k, d); end
             else n_pass++;
+            // Acquisition does not restart by itself; start it again for the next episode.
+            tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), 16'h0140, 16'h0009);
+            tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
             tb_top.u_ft600q.keep_newest_telemetry_frames(2, dropped);
         end
     end
