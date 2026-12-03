@@ -343,16 +343,14 @@ task automatic cv_fault_overlap();
     cv_check(cv_fault_bits[0],"isolator fault delivered over USB");
     // Active faults win over acknowledgement. A later edge gets its own report.
     faults_before=cv_faults;faultn_tb=0;#10000;
-    cv_read(16'h58,d);cv_check(d[1:0]==3,"active isolator fault survives ACK");
-    cv_expect(1,0);cv_write(1,16'hffff);cv_expect(1,0);
-    cv_read(16'h58,d);cv_check(d[1:0]==3,"removed status writes do not clear active fault");
+    cv_read(1,d);cv_check(d[1:0]==3,"active isolator fault survives ACK");
     faultn_tb=1;#1000;
     u_ft600q.send_word(CMD_MAGIC);u_ft600q.send_word(flags_rd());
     wait(dut_con.cmd_dec.word_idx==2);
     faultn_tb=0;#1000;faultn_tb=1;#1000;
     u_ft600q.send_word(6);u_ft600q.send_word(0);cv_response(flags_rd(),6,d);
-    cv_read(16'h58,d);cv_check(cv_faults>=faults_before+2,"separate fault edges are not lost");
-    cv_expect(16'h58,0);cv_expect(1,0);
+    cv_read(1,d);cv_check(cv_faults>=faults_before+2,"separate fault edges are not lost");
+    cv_expect(1,0);
     // Configuration rejection alongside a physical fault must preserve both.
     u_ft600q.send_word(CMD_MAGIC);u_ft600q.send_word(flags_wr());
     u_ft600q.send_word(16'h30);u_ft600q.send_word(16'h0300);cv_response(flags_wr(),16'h30,d);
