@@ -387,13 +387,14 @@ task automatic cv_config();
 endtask
 
 `include "tests/test_coverage_stream.sv"
+`include "tests/test_fault_stop.sv"
 
 initial begin
     @(posedge devrst_n);#1500;
     $display("SCENARIO: coverage case %0d",`COVERAGE_CASE);
     case(`COVERAGE_CASE)
         0:cv_resets(); 1:cv_links(); 2:cv_config(); 3:cv_registers();
-        4:cv_usb_pressure(); 5:cv_fault_overlap(); 6:cv_counters(); 7:cv_identity();
+        4:cv_usb_pressure(); 5:cv_fault_overlap(); 6:cv_counters(); 7:cv_identity(); 8:cv_fault_stop_option();
     endcase
     $display("RESULTS: %0d passed, 0 failed",cv_checks);
     $display("STATUS: PASS");$finish;
