@@ -46,8 +46,8 @@ task automatic run_SM04();
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_GPIO_DAISY, 16'h0000);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    if (d !== 16'b0 || tb_top.dut_con.DaisyChain_output0 !== 1'b0)
-        $error("[SM-04] removed daisy register/pin changed: GPIO_DAISY_CTRL = 0x%04h", d);
+    if (d[0] !== 1'b1)
+        $error("[SM-04] daisy_out_val not set: GPIO_DAISY_CTRL = 0x%04h", d);
     else
         $display("[SM-04] PASS (GPIO_DAISY_CTRL = 0x%04h)", d);
     // Restore
