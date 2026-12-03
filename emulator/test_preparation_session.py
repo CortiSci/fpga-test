@@ -3,6 +3,7 @@ from pathlib import Path
 import argparse
 import subprocess
 import tempfile
+import time
 import uuid
 import diff_emulators as dx
 
@@ -40,8 +41,9 @@ def main():
                 for address,value in [(0x62,1),(0x61,0),(0x63,0),(0x64,0),(0x65,0),(0x66,0)]:
                     assert pipe.read_reg(address,5,[])==value,(address,value)
                     passed+=1
-            # A soft reset reads the identity again.
-            pipe.write_reg(0,1,5,[])
+            # A host reset sends no reply and reads the identity again.
+            pipe.send_cmd(dx.FLAG_WRITE,0,1)
+            time.sleep(0.05)
             identity()
             pipe.close()
             stages=[] if options.rtl else (["--hardware-self-test"],["--ber","--ber-n","30000000","--ber-retest","0"])
