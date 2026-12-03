@@ -408,6 +408,7 @@ endtask
 
 `include "tests/test_coverage_stream.sv"
 `include "tests/test_coverage_boundary.sv"
+`include "tests/test_fault_stop.sv"
 
 initial begin
     @(posedge devrst_n);#1500;
@@ -417,6 +418,7 @@ initial begin
         4:cv_usb_pressure(); 5:cv_fault_overlap(); 6:cv_counters(); 7:cv_identity();
         8:cv_queue_reset_overlap();
         9:cv_frame_boundaries();
+        10:cv_fault_stop();
     endcase
     $display("RESULTS: %0d passed, 0 failed",cv_checks);
     $display("STATUS: PASS");$finish;

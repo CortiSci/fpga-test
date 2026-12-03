@@ -44,7 +44,9 @@ task automatic cv_fault_command_boundary();
     cv_expect(4,16'hb453);
     cv_check(cv_fault_rx_boundaries>before_hits,"pending fault overlaps valid RX at command boundary");
     cv_check(cv_fault_bits[0],"deferred isolator report reaches the host");
-    cv_frame(0);cv_frame(1);
+    // The held fault has stopped acquisition; the committed frame completes.
+    cv_expect(16'h140,0);
+    while(u_ft600q.telem_frames_pending()>0) cv_frame(0);
     cv_reset(0);
 endtask
 
