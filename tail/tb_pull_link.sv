@@ -3,12 +3,12 @@
 // source overrun, and an injected parity bit error. No payload DUT overrides.
 module tb_pull_link;
     reg clk=0, roclk=0, rst_n=0, run=0, consume=1, inject=0, ss_glitch=0;
-    reg cfg_hold=0, expect_recovery_gap=0;
+    reg cfg_hold=0, expect_recovery_gap=0, grant_hold=0, early_release=0;
     always #10 clk=~clk;
     always #195.3125 roclk=~roclk;
     wire tailclk, mosi, ss, tailmosi, tailss, pre, miso;
     assign #2 tailclk=~clk;
-    assign #2 tailmosi=mosi;
+    assign #2 tailmosi=mosi && !grant_hold;
     assign #2 tailss=ss && !ss_glitch;
     reg miso_ff=0;
     assign #2 miso=miso_ff;
@@ -28,7 +28,7 @@ module tb_pull_link;
         .sclk(tailclk),.ss_n(tailss),.mosi(tailmosi),.asic_miso(1'b0),
         .current_status(8'b0),.current_result(8'b0),.release_frame(release_frame),.reset_epoch(reset_epoch));
     asic_pull_tx tail(roclk,rst_n,data,frame,tailclk,1'b1,1'b0,1'b0,
-                      tailmosi,tailss,pre,drops,toggle,release_frame,reset_epoch);
+                      tailmosi,tailss,pre,drops,toggle,release_frame || early_release,reset_epoch);
     reg injected=0;
     always @(posedge tailclk) begin
         miso_ff<=pre;
@@ -77,7 +77,19 @@ module tb_pull_link;
     time rate_start;
     initial begin
         #100; rst_n=1; run=1;
+        // Public grant/release inputs: available data must not advance without
+        // a grant; an early release must not truncate the owned bank.
+        wait(reader.state==reader.WAIT_START && tail.state==tail.HEADER);
+        repeat(3) @(negedge tailclk); grant_hold=1;
+        wait(tail.available);
+        repeat(40) @(negedge tailclk);
+        if(tail.state!=tail.HEADER || pre) $fatal(1,"ungranted available header advanced");
+        passes++; grant_hold=0;
         wait(received==50);
+        @(negedge tailclk); early_release=1;
+        repeat(3) @(negedge tailclk);
+        if(tail.state==tail.HEADER) $fatal(1,"early release reset active bank");
+        early_release=0; passes++;
         @(negedge tailclk);
         while(tail.state!=1 || !tailmosi) @(negedge tailclk);
         ss_glitch=1;
@@ -103,5 +115,5 @@ module tb_pull_link;
         $display("RESULTS: %0d passed, 0 failed",passes+4);
         $display("STATUS: PASS"); $finish;
     end
-    initial begin #15_000_000; $fatal(1,"pull link timeout"); end
+    initial begin #15_000_000; $fatal(1,"pull link timeout reader=%0d tail=%0d available=%0d held=%0d received=%0d completed=%0d",reader.state,tail.state,tail.available,grant_hold,received,completed); end
 endmodule
