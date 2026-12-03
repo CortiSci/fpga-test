@@ -66,7 +66,7 @@ module tb_pull_throughput;
     wire [15:0] cdata,txdata;
     wire [31:0] crc;
     telem_engine #(.CRC_BYTEWISE(1)) engine(
-        .frame_done(done),.clk(clk),.rst_n(rst_n),.telem_start(start),.sw_reset(1'b0),
+        .frame_done(done),.clk(clk),.rst_n(rst_n),.telem_start(start),
         .run_any(1'b1),.ext_frame_cnt(timestamp),.frame_aligned(epoch),
         .tick_req(req),.tick_data_0(td0),.tick_data_1(td1),.tick_data_2(td2),.tick_data_3(td3),
         .tick_valid(tick_valid),.tick_undf(undf),.fill_ge4(fill),.leg_anchored(anchored),

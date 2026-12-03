@@ -286,13 +286,10 @@ task automatic run_UC04_v2();
             $display("[UC-04-V2] PASS: fault packet deferred to boundary (flags=0x%04h data=0x%04h)",
                      f, a);
 
-        // Clear fault_latch and stop streaming via a soft reset.  REG_SYS_CMD_RST
-        // (addr 0x0000, wdata[0]=1) pulses sw_reset, a BROAD reset of the telemetry
-        // datapath (telem_engine → S_IDLE, leg FIFOs, CDC staging).  It is
-        // fire-and-forget: the reset flushes the very CDC/USB path a ctrl response
-        // would travel, so no reliable response is produced — do NOT wait for one
-        // (that hung the suite indefinitely).  The suite's assertions (UC-03,
-        // UC-04) are already complete; this only leaves a clean state.
+        // Clear fault_latch and stop streaming with a host reset. REG_SYS_CMD_RST
+        // (addr 0x0000, wdata[0]=1) resets every fabric register and sends no
+        // reply. The suite's assertions (UC-03, UC-04) are already complete;
+        // this only leaves a clean state.
         tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SYS_CMD_RST, 16'h0001);
         #2000;   // let the soft reset settle
     end

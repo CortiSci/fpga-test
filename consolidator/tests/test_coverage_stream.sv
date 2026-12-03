@@ -112,9 +112,10 @@ task automatic cv_resets();
         endcase
         cv_reset(phase[0]);
         cv_start();cv_frame(0);cv_frame(1);
-        cv_write(16'h140,0);cv_write(0,1);#500;
+        cv_write(16'h140,0);cv_host_reset();
         cv_check(dut_con.engine.state==0,"host reset leaves engine idle");
-        cv_write(16'h140,15);cv_frame(0);cv_frame(1);
+        cv_expect(2,0);
+        cv_start();cv_frame(0);cv_frame(1);
         cv_reset(0);
     end
     // A queued stop may reach registers mid-frame; its response must wait for

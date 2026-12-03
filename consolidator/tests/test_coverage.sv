@@ -91,27 +91,32 @@ always @(negedge usb_fifo_clk) if(dut_con.rst_n_66m) begin
     end
 end
 
+// Host reset: no reply is sent; every register returns to its reset value.
+task automatic cv_host_reset();
+    u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),16'h0000,16'h0001);
+    wait(!dut_con.rst_n);wait(dut_con.rst_n);#1000;
+endtask
+
 task automatic cv_pin_cdc();
-    reg [2:0] old_value,new_value;
-    cv_write(16'h11,0);
-    gpio_drive_enable=3;gpio_drive=0;daisy_input_tb=0;
+    reg old_value,new_value;
+    daisy_input_tb=0;
     repeat(3) @(posedge dut_con.clk_48m);
     #1;
     for(integer p=1;p<=8;p++) begin
-        old_value={dut_con.daisy_in_raw,dut_con.gpio_in};
-        new_value=3'(p^(p>>1));
+        old_value=dut_con.daisy_in_raw;
+        new_value=~old_value;
         @(negedge dut_con.clk_48m);
-        {daisy_input_tb,gpio_drive}=new_value;
-        #1;cv_check({dut_con.daisy_in_raw,dut_con.gpio_in}===old_value,
+        daisy_input_tb=new_value;
+        #1;cv_check(dut_con.daisy_in_raw===old_value,
                     "pin changes cannot directly change register inputs");
         @(posedge dut_con.clk_48m);
-        #1;cv_check({dut_con.daisy_in_raw,dut_con.gpio_in}===old_value,
+        #1;cv_check(dut_con.daisy_in_raw===old_value,
                     "first sampling stage is not exposed to register reads");
         @(posedge dut_con.clk_48m);
-        #1;cv_check({dut_con.daisy_in_raw,dut_con.gpio_in}===new_value,
+        #1;cv_check(dut_con.daisy_in_raw===new_value,
                     "second sample reaches register inputs");
     end
-    gpio_drive_enable=0;daisy_input_tb=0;
+    daisy_input_tb=0;
 endtask
 
 always @(posedge dut_con.clk_48m) if(dut_con.rst_n) begin
@@ -248,14 +253,15 @@ task automatic cv_registers();
         cv_write(16'h33,~pattern);cv_expect(16'h33,~pattern);
         cv_write(16'h60,pattern);cv_expect(16'h60,pattern&63);
     end
-    for(integer oe=0;oe<4;oe++) for(integer value=0;value<4;value++) begin
-        gpio_drive_enable=0;cv_write(16'h11,(oe<<2)|value);
-        #100;for(integer b=0;b<2;b++)
-            cv_check(usb_gpio[b]===(oe[b] ? value[b]:1'bz),"GPIO output enable/high impedance");
-        gpio_drive_enable=~oe[1:0];gpio_drive=~value[1:0];
-        #100;cv_expect(16'h11,(oe<<2)|((value&oe)|((~value)&(~oe)&3)));
+    // The FT600 GPIO and spare-leg registers are removed: writes do nothing,
+    // reads return zero and the GPIO pads stay high impedance.
+    for(integer value=0;value<16;value+=5) begin
+        cv_write(16'h11,value);cv_write(16'h12,value);
+        gpio_drive_enable=3;gpio_drive=value[1:0];
+        #100;cv_check(usb_gpio===value[1:0],"GPIO pads follow the external driver: the FPGA does not drive them");
+        cv_expect(16'h11,0);cv_expect(16'h12,0);
     end
-    gpio_drive_enable=0;cv_write(16'h11,0);cv_write(2,0);
+    gpio_drive_enable=0;cv_write(2,0);
     for(integer ch=0;ch<4;ch++) begin
         cv_write(16'h100+16*ch,3);cv_expect(16'h100+16*ch,1);
         cv_check(dut_con.ch_local_rst==0,"local-reset strobe clears");
@@ -318,9 +324,9 @@ task automatic cv_identity();
     cv_write(16'h61,201);cv_write(16'h63,1);cv_write(16'h64,1);
     cv_expect(16'h62,1);cv_expect(16'h61,0);cv_expect(16'h63,0);cv_expect(16'h64,0);
     cv_identity_words();
-    // Soft reset is the retry.
+    // A host reset is the retry.
     for(integer round_index=0;round_index<2;round_index++) begin
-        cv_write(0,1);cv_expect(16'h62,2);
+        cv_host_reset();cv_expect(16'h62,2);
         cv_identity_done(status);cv_identity_words();
     end
     cv_check(dut_con.esn_reader.efb_inst.protocol_errors==0,"documented EFB command sequence");
@@ -345,11 +351,11 @@ task automatic cv_identity();
         dut_con.esn_reader.efb_inst.ack_block=0;
         dut_con.esn_reader.efb_inst.tx_block=0;
         dut_con.esn_reader.efb_inst.rx_block=0;
-        cv_write(0,1);cv_identity_done(status);cv_identity_words();
+        cv_host_reset();cv_identity_done(status);cv_identity_words();
     end
-    // A soft reset during the UFM read discards it and starts again.
-    cv_write(0,1);wait(dut_con.esn_reader.ufm_phase && dut_con.esn_reader.rx_index==50);
-    cv_write(0,1);cv_expect(16'h62,2);cv_expect(16'h200,0);
+    // A host reset during the UFM read discards it and starts again.
+    cv_host_reset();wait(dut_con.esn_reader.ufm_phase && dut_con.esn_reader.rx_index==50);
+    cv_host_reset();cv_expect(16'h62,2);cv_expect(16'h200,0);
     cv_identity_done(status);cv_identity_words();
 endtask
 

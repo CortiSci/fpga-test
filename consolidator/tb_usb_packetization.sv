@@ -81,7 +81,7 @@ module tb_usb_packetization;
         .fifo_ovf(ovf),.fifo_word_cnt(counts),.ovf_pulse(ovf_pulse),
         .ch_local_rst(4'b0),.rd_mask(rd_mask),.flush(flush));
     telem_engine engine(.frame_done(frame_done),
-        .clk(clk),.rst_n(rst_n),.telem_start(start),.sw_reset(1'b0),.run_any(1'b1),
+        .clk(clk),.rst_n(rst_n),.telem_start(start),.run_any(1'b1),
         .ext_frame_cnt(frame_count),.frame_aligned(epoch),
         .tick_req(tick_req),.tick_data_0(td0),.tick_data_1(td1),.tick_data_2(td2),.tick_data_3(td3),
         .tick_valid(tick_valid),.tick_undf(undf),.fill_ge4(fill),

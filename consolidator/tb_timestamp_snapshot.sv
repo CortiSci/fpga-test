@@ -3,7 +3,7 @@
 // Model timer ticks at selected header boundaries to expose scheduling races
 // without simulating hours to reach 16/29-bit timer rollover.
 module tb_timestamp_snapshot;
-    reg clk=0,rst_n=0,start=0,reset_frame=0,ready=1,run=1,drop=0;
+    reg clk=0,rst_n=0,start=0,ready=1,run=1,drop=0;
     always #10 clk=~clk;
     reg [28:0] timer=0;
     reg [3:0] empty=4'he;
@@ -16,7 +16,7 @@ module tb_timestamp_snapshot;
     reg [28:0] observed=0,expected=0;
     reg [31:0] check_crc=32'hffffffff;
     telem_engine #(.CRC_BYTEWISE(1)) dut(.clk(clk),.rst_n(rst_n),.telem_start(start),
-      .sw_reset(reset_frame),.run_any(run),.ext_frame_cnt(timer),.frame_aligned(epoch),
+      .run_any(run),.ext_frame_cnt(timer),.frame_aligned(epoch),
       .tick_req(req),.tick_data_0(sample),.tick_data_1(16'b0),.tick_data_2(16'b0),.tick_data_3(16'b0),
       .tick_valid(tv),.tick_undf(4'b0),.fill_ge4(4'b1),.leg_anchored(4'b1),.leg_empty(empty),
       .legs_armed(4'b1),.rd_mask(),.leg_resync(),.crc_init(ci),.crc_valid(cv),.crc_last(cl),
@@ -58,8 +58,8 @@ module tb_timestamp_snapshot;
       else begin failures++;$display("[TIMESTAMP] FAIL %s observed=%h expected=%h errors=%0d",label,observed,expected,errors);end
     endtask
     task automatic begin_case(input [28:0] count,input bit blocked,input bit available=1);
-      @(negedge clk);epoch=0;reset_frame=1;ready=!blocked;empty=available ? 4'he : 4'hf;
-      @(negedge clk);reset_frame=0;start=1;timer=count;expected=count;
+      @(negedge clk);epoch=0;rst_n=0;ready=!blocked;empty=available ? 4'he : 4'hf;
+      @(negedge clk);rst_n=1;start=1;timer=count;expected=count;
       pos=0;frames=0;errors=0;observed=0;sample_base=0;run=1;drop=0;
       @(negedge clk);start=0;
       @(negedge clk);epoch=1;

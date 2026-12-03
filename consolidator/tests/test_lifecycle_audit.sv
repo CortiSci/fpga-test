@@ -180,25 +180,28 @@ task automatic run_lifecycle_audit;
         lc_checks=lc_checks+1; $display("[LC] PASS: reset opcode and write-only reinit");
 `elsif LC_CORE_RESET
         lc_setup(0); lc_recover(0,0,0);
-        // SYS_CMD_RST is an immediate telemetry abort, unlike graceful RUN=0.
-        // Wait for a real partial frame, then capture its entire prefix and ACK.
+        // SYS_CMD_RST resets every fabric register at once, unlike graceful RUN=0.
+        // Wait for a real partial frame, then capture its bounded prefix.
         n=0;
         while(u_ft600q.tx_wr_ptr-lc_cursor<128 && n<100000) begin
             @(posedge usb_fifo_clk); n=n+1;
         end
         if(n==100000) $fatal(1,"LC no mid-frame reset opportunity");
         u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),REG_SYS_CMD_RST,1);
-        partial=0; lc_word(w);
+        lc_word(w);
         if(w !== 16'h0001) $fatal(1,"LC expected interrupted telemetry header");
-        partial=1;
-        while(w !== RSP_MAGIC && partial<4105) begin lc_word(w); partial=partial+1; end
-        if(w !== RSP_MAGIC || partial>=4105) $fatal(1,"LC reset ACK not bounded within aborted frame");
-        lc_word(w); if(w !== flags_wr()) $fatal(1,"LC wrong reset ACK flags");
-        lc_word(w); if(w !== REG_SYS_CMD_RST) $fatal(1,"LC wrong reset ACK address");
-        lc_word(w); if(w !== 1) $fatal(1,"LC wrong reset ACK value");
-        $display("[LC] PASS: immediate reset abort prefix=%0d words; complete ACK captured",partial-1);
+        wait(!dut_con.rst_n); wait(dut_con.rst_n); #200000;
+        partial=u_ft600q.tx_wr_ptr-lc_cursor+1;
+        if(partial>=4105) $fatal(1,"LC aborted frame is not shorter than a frame");
+        #1000000;
+        if(u_ft600q.tx_wr_ptr-lc_cursor+1 !== partial) $fatal(1,"LC words follow the host reset");
+        $display("[LC] PASS: host reset cut the frame after %0d words; no reply",partial);
         lc_checks=lc_checks+1;
-        lc_cmd(1,REG_ACQ_ALL_RUN,0); lc_cmd(1,REG_ACQ_ALL_RUN,15);
+        // The host discards the cut frame and realigns on the next tag.
+        lc_cursor=u_ft600q.tx_wr_ptr; u_ft600q.tx_frame_pos=0;
+        lc_cmd(0,REG_ACQ_ALL_RUN,0);
+        if(lc_words[3] !== 0) $fatal(1,"LC host reset left RUN set");
+        lc_cmd(1,REG_SPI_EN_MASK,15); lc_cmd(1,REG_ACQ_ALL_RUN,15);
         mark=u_ft600q.tx_wr_ptr; lc_recover(0,mark,0);
 `endif
         lc_cmd(1,REG_ACQ_ALL_RUN,0);

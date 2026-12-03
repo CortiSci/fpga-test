@@ -227,9 +227,10 @@ endtask
 // CU-03: Fault latch clear via SYS_CMD_RESET (0x0000)
 task automatic run_CU03();
     logic [15:0] m, f, a, d;
+    // A host reset sends no reply; the registers return to their reset values.
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SYS_CMD_RST, 16'h0001);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    #200;
+    wait(!tb_top.dut_con.rst_n); wait(tb_top.dut_con.rst_n);
+    #2000;
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_FAULT_STATUS, 16'h0);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     if (d[1] !== 1'b0)

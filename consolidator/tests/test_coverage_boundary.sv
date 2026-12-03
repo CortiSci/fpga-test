@@ -2,7 +2,7 @@
 // Stimulus enters through USB commands, host backpressure and the MISO pins.
 // Internal signals are observed to prove an overlap happened, never forced.
 integer cv_since_tick=0,cv_tick_period=0;
-integer cv_shed_refused=0,cv_header_stops=0,cv_reset_reads=0,cv_idle_divider_phase=0;
+integer cv_shed_refused=0,cv_header_stops=0,cv_idle_divider_phase=0;
 integer cv_packet_end_refused=0,cv_shed_held=0,cv_held_sent=0;
 wire [11:0] cv_tx_level=dut_con.cdc_tx.storage.wr_occupancy;
 always @(posedge usb_fifo_clk) if(dut_con.rst_n_66m)
@@ -19,7 +19,6 @@ always @(posedge dut_con.clk_48m) if(!dut_con.rst_n) cv_tick_seen<=0; else begin
     end else cv_since_tick<=cv_since_tick+1;
     if(dut_con.engine.discard_frame && !dut_con.telem_tx_ready && !dut_con.engine.crc_valid) cv_shed_refused++;
     if(dut_con.engine.state==dut_con.engine.S_HDR && dut_con.engine.hdr_idx!=0 && !dut_con.any_run) cv_header_stops++;
-    if(dut_con.sw_reset_pulse && dut_con.quad.tick_req) cv_reset_reads++;
     if(!dut_con.spi_cfg_m.active && dut_con.spi_cfg_m.pre_cnt==0 && dut_con.spi_cfg_m.sclk_pol) cv_idle_divider_phase++;
     if(dut_con.engine.state==dut_con.engine.S_HDR && dut_con.engine.hdr_idx==0 && dut_con.any_run &&
        dut_con.engine.header_admissible && dut_con.engine.discard_frame && !dut_con.cdc_tx_half_full) cv_shed_held++;
@@ -233,43 +232,29 @@ endtask
 // Soft reset during a frame, on the clock of an engine read. The frame is cut
 // short by design; the reply must follow intact, nothing partial may trail it,
 // and cycling RUN must restore clean frames.
-task automatic cv_soft_reset_mid_frame();
-    reg [15:0] d;
-    integer prior_hits,words;
-    bit hit;
-    hit=0;
-    begin: reset_search
-        for(integer attempt=0;attempt<24;attempt++) begin
-            cv_reset(0);cv_start();cv_frame(0);cv_frame(1);
-            prior_hits=cv_reset_reads;
-            u_ft600q.send_word(CMD_MAGIC);u_ft600q.send_word(flags_wr());u_ft600q.send_word(0);
-            wait(dut_con.cmd_dec.word_idx==3);
-            wait(dut_con.engine.state==dut_con.engine.S_DATA_WR && dut_con.engine.tick_cnt==500);
-            repeat(attempt) @(posedge dut_con.clk_48m);
-            u_ft600q.send_word(1);
-            wait(dut_con.sw_reset_pulse);
-            #200000;
-            hit=cv_reset_reads>prior_hits;
-            words=u_ft600q.tx_wr_ptr;
-            $display("SOFT reset in frame: attempt %0d hit %0d run=%b engine=%0d",attempt,hit,dut_con.ch_run,dut_con.engine.state);
-            cv_check(dut_con.engine.state==0,"soft reset idles the engine");
-            cv_check(u_ft600q.tx_capture[(words-4)%u_ft600q.CAPN]==16'h55aa &&
-                     u_ft600q.tx_capture[(words-3)%u_ft600q.CAPN]==flags_wr() &&
-                     u_ft600q.tx_capture[(words-2)%u_ft600q.CAPN]==0 &&
-                     u_ft600q.tx_capture[(words-1)%u_ft600q.CAPN]==1,
-                     "reply follows the cut frame intact");
-            #1_000_000;
-            cv_check(u_ft600q.tx_wr_ptr==words,"nothing trails the soft-reset reply");
-            // The host discards the cut frame and realigns on the next tag.
-            u_ft600q.tx_frame_pos=0;
-            u_ft600q.ctrl_wr_ptr=0;u_ft600q.ctrl_rd_ptr=0;
-            u_ft600q.telem_wr_ptr=0;u_ft600q.telem_rd_ptr=0;u_ft600q.tx_rd_ptr=0;
-            cv_write(16'h140,0);cv_write(16'h140,15);
-            cv_frame(0);cv_frame(0);cv_frame(1);
-            if(hit) disable reset_search;
-        end
+task automatic cv_host_reset_mid_frame();
+    integer words;
+    for(integer attempt=0;attempt<4;attempt++) begin
+        cv_reset(0);cv_start();cv_frame(0);cv_frame(1);
+        u_ft600q.send_word(CMD_MAGIC);u_ft600q.send_word(flags_wr());u_ft600q.send_word(0);
+        wait(dut_con.cmd_dec.word_idx==3);
+        wait(dut_con.engine.state==dut_con.engine.S_DATA_WR && dut_con.engine.tick_cnt==500);
+        repeat(attempt) @(posedge dut_con.clk_48m);
+        u_ft600q.send_word(1);
+        wait(!dut_con.rst_n);wait(dut_con.rst_n);
+        #200000;
+        words=u_ft600q.tx_wr_ptr;
+        cv_check(dut_con.ch_run==0 && dut_con.spi_enable==0,"host reset returns RUN and the leg enables to reset values");
+        cv_check(dut_con.engine.state==0,"host reset idles the engine");
+        #1_000_000;
+        cv_check(u_ft600q.tx_wr_ptr==words,"nothing follows the cut frame: no reply, no frames");
+        // The host discards the cut frame and realigns on the next tag.
+        u_ft600q.tx_frame_pos=0;
+        u_ft600q.ctrl_wr_ptr=0;u_ft600q.ctrl_rd_ptr=0;
+        u_ft600q.telem_wr_ptr=0;u_ft600q.telem_rd_ptr=0;u_ft600q.tx_rd_ptr=0;
+        cv_expect(16'h140,0);cv_expect(6,2);
+        cv_start();cv_frame(0);cv_frame(0);cv_frame(1);
     end
-    cv_check(hit,"soft reset coincides with an engine read");
     cv_reset(0);
 endtask
 
@@ -413,7 +398,7 @@ task automatic cv_frame_boundaries();
     cv_header_stop();
     cv_full_queue_replace();
     cv_divider_during_write();
-    cv_soft_reset_mid_frame();
+    cv_host_reset_mid_frame();
     cv_packet_end_refusal();
     cv_shed_decision_held();
 endtask
