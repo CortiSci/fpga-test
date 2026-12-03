@@ -12,7 +12,7 @@ spi_cfg_ctrl control(.clk(clk),.rst_n(rst_n),.cfg_go(go),.cfg_ch(2'b0),.cfg_rw(1
  .cfg_n_bytes(requested_bytes),.cfg_addr(payload[47:40]),.cfg_wdata(payload[39:32]),.cfg_wdata_ext(payload[31:0]),
  .cfg_busy(busy),.spi_tx_data(tx),.spi_load(load),.spi_n_bytes(n),.spi_write_mode(wr),
  .spi_start(start),.spi_rx_data(rx),.spi_done(done),.spi_busy_in(master_busy),.acq_busy(acq_busy));
-spi_master #(.LOCAL_COMMANDS(1),.PRELOAD_TX(1)) master(.clk(clk),.rst_n(rst_n),.tx_data(tx),.n_bytes(n),
+spi_master #(.PRELOAD_TX(1)) master(.clk(clk),.rst_n(rst_n),.tx_data(tx),.n_bytes(n),
  .start(start),.load_tx(load),.write_mode(wr),.concurrent_write(concurrent),.rx_data(rx),.done(done),.busy(master_busy),
  .spi_clk_pre(divider),.spi_sclk_direct(sclk),.spi_mosi(mosi),.spi_miso(1'b0),.spi_ss_n(ss));
 reg [63:0] received=0;integer bits=0,passes=0;
