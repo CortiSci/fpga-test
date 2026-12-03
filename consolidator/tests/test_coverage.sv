@@ -265,6 +265,20 @@ task automatic cv_identity();
     integer length_words;
     reg [15:0] expected;
     cv_expect(16'h62,0);cv_expect(16'h200,0);
+    // A build-ID request must wait for the shared RAM, never return microcode.
+    dut_con.esn_reader.efb_inst.ack_block=1;
+    cv_write(16'h61,201);
+    fork
+        begin
+            wait(dut_con.cmd_dec.state==dut_con.cmd_dec.ST_REG_RD && dut_con.reg_addr==7);
+            repeat(20) @(negedge dut_con.clk_48m);
+            cv_check(!dut_con.register_ready,"build-ID read waits while EFB owns RAM");
+            dut_con.esn_reader.efb_inst.ack_block=0;
+        end
+        begin cv_expect(7,dut_con.u_build_id.hash[31:16]);end
+    join
+    cv_expect(8,dut_con.u_build_id.hash[15:0]);cv_expect(9,{15'b0,dut_con.u_build_id.dirty});
+    cv_expect(16'h62,1);cv_expect(16'h200,16'hdead);
     for(integer round_index=0;round_index<2;round_index++) begin
         for(integer block_index=200;block_index<=202;block_index++) begin
             length_words=block_index==200 ? 32 : block_index==201 ? 4 : 16;

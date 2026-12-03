@@ -10,14 +10,22 @@ reg we=0;
 wire [15:0] rdata;
 wire flash_request, flash_busy, flash_valid, flash_error,soft_reset;
 wire [15:0] flash_requested_block, flash_word_data, flash_block_index, flash_byte_count;
+wire [7:0] memory_addr,host_addr;
+wire memory_write;
+wire [15:0] memory_data,memory_read,host_read;
+wire build_selected=addr==7 || addr==8 || addr==9;
+build_id #(.HASH(32'h89abcdef),.DIRTY(1)) store(.clk(clk),.we(memory_write),.addr_a(memory_addr),.addr_b(build_selected && !flash_busy ? {6'b100000,addr[1:0]} : host_addr),
+    .wdata(memory_data),.rdata_b(host_read));
 esn_efb dut(
+    .memory_read(host_read),.host_read(host_read),.memory_addr(memory_addr),
+    .host_addr(host_addr),.memory_write(memory_write),.memory_data(memory_data),
     .clk(clk),.tick_2k5(tick),.rst_n(rst_n && !soft_reset),
     .flash_request(flash_request),.flash_requested_block(flash_requested_block),
     .flash_word_data(flash_word_data),.flash_block_index(flash_block_index),
     .flash_byte_count(flash_byte_count),.flash_busy(flash_busy),
     .flash_valid(flash_valid),.flash_error(flash_error),.flash_word_addr(addr[6:0]));
 reg_map_v2 regs(
-    .clk(clk),.rst_n(rst_n),.addr(addr),.wdata(wdata),.we(we),.rdata(rdata),
+    .build_word(host_read),.clk(clk),.rst_n(rst_n),.addr(addr),.wdata(wdata),.we(we),.rdata(rdata),
     .flash_request(flash_request),.flash_requested_block(flash_requested_block),
     .flash_word_data(flash_word_data),.flash_block_index(flash_block_index),
     .flash_byte_count(flash_byte_count),.flash_busy(flash_busy),
@@ -46,11 +54,16 @@ integer block_num, cleanup_before;
 initial begin
  for(i=0;i<96;i++) dut.efb_inst.ufm[i]=8'(i);
  restart();read_check(16'h0062,0);read_check(16'h0200,0);
+ read_check(7,16'h89ab);read_check(8,16'hcdef);read_check(9,1);
+ write_reg(7,0);write_reg(8,0);write_reg(9,0);
+ read_check(7,16'h89ab);read_check(8,16'hcdef);read_check(9,1);
  // No boot cache: all objects use the same request/status/data interface.
  write_reg(16'h0061,201);read_check(16'h0062,2);read_check(16'h0200,0);
  dut.efb_inst.tx_block=1;repeat(30) @(negedge clk);dut.efb_inst.tx_block=0;
  dut.efb_inst.rx_block=1;repeat(40) @(negedge clk);dut.efb_inst.rx_block=0;
- dut.efb_inst.ack_block=1;repeat(20) @(negedge clk);dut.efb_inst.ack_block=0;
+ dut.efb_inst.ack_block=1;repeat(20) @(negedge clk);
+ addr=7;repeat(10) @(negedge clk);
+ check(flash_busy,"build-address selection does not interrupt EFB operation");dut.efb_inst.ack_block=0;
  finished();read_check(16'h0062,1);read_check(16'h0064,8);
  read_check(16'h0200,16'hdead);read_check(16'h0201,16'hbeef);
  read_check(16'h0202,16'hcafe);read_check(16'h0203,16'hf00d);read_check(16'h0204,0);
@@ -122,6 +135,7 @@ initial begin
  check(!dut.wb_stb_r,"no-ACK cleanup bounded");
  dut.efb_inst.ack_block=0;dut.efb_inst.arbitration_lost=1;write_reg(16'h0061,200);finished();read_check(16'h0062,4);
  dut.efb_inst.arbitration_lost=0;write_reg(16'h0061,200);finished();read_check(16'h0062,1);
+ read_check(7,16'h89ab);read_check(8,16'hcdef);read_check(9,1);
  $display("RESULTS: %0d passed, 0 failed",passed);$display("STATUS: PASS");$finish;
 end
 initial begin #100000000;$fatal(1,"test timeout");end

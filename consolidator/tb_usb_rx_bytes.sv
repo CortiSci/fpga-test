@@ -44,7 +44,7 @@ module tb_usb_rx_bytes;
     cmd_decoder decoder(.clk(core),.rst_n(rst),.rx_data(rx),
         .rx_valid(!empty && !consumer_stall),.rx_ready(ready),
         .tx_data(),.tx_valid(),.tx_ready(1'b1),.reg_addr(address),
-        .reg_wdata(value),.reg_we(write),.reg_rdata(scratch),
+        .reg_wdata(value),.reg_we(write),.reg_ready(1'b1),.reg_rdata(scratch),
         .fault_src(5'b0),.parity_events(4'b0),.fault_frame_sent(),
         .fault_flags_sent(),.framer_busy(1'b0),.ctrl_early());
     always @(posedge core) if(rst && write) begin

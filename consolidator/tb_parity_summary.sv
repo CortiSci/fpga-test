@@ -12,7 +12,7 @@ module tb_parity_summary;
   integer count=0, passes=0, failures=0;
   cmd_decoder dut(.clk(clk),.rst_n(rst_n),.rx_data(rx_data),.rx_valid(rx_valid),
     .rx_ready(rx_ready),.tx_data(tx_data),.tx_valid(tx_valid),.tx_ready(tx_ready),
-    .reg_addr(),.reg_wdata(),.reg_we(),.reg_rdata(16'h1234),
+    .reg_addr(),.reg_wdata(),.reg_we(),.reg_ready(1'b1),.reg_rdata(16'h1234),
 `ifndef BASELINE_NO_PARITY
     .parity_events(parity_events),
 `endif

@@ -79,10 +79,15 @@ module tb_netlist;
         if({host.v3_crc[0],host.v3_crc[1]}!==~c) $fatal(1,"netlist telemetry CRC");passes++;
     endtask
     integer i;
+    reg [31:0] expected_build;
+    integer expected_dirty;
     initial begin
+        if(!$value$plusargs("build_id=%h",expected_build) || !$value$plusargs("build_dirty=%d",expected_dirty))
+            $fatal(1,"Expected build identifier must be supplied");
         #500 reset_n=1;
         #200000;
         read_expected(16'h0006,16'h0002);
+        read_expected(7,expected_build[31:16]);read_expected(8,expected_build[15:0]);read_expected(9,16'(expected_dirty));
         for(i=0;i<16;i=i+1) begin
             command(16'h0001,16'h0004,16'h0001<<i);
             read_expected(16'h0004,16'h0001<<i);
@@ -98,6 +103,7 @@ module tb_netlist;
             $fatal(1,"Pending response lost during USB backpressure");
         reset_n=0; #500; reset_n=1; #200000;
         read_expected(16'h0004,16'hcefa);
+        read_expected(7,expected_build[31:16]);read_expected(8,expected_build[15:0]);read_expected(9,16'(expected_dirty));
         read_expected(16'h0003,1);
         command(1,2,15);command(1,16'h60,1);
         for(integer ch=0;ch<4;ch++) begin tail_write(ch,16'h0111);tail_write(ch,16'h0201);end
