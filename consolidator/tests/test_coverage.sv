@@ -69,15 +69,25 @@ always @(negedge usb_fifo_clk) if(dut_con.rst_n_66m) begin
     end
 end
 
-task automatic cv_unused_pins();
-    for(integer p=0;p<8;p++) begin
-        gpio_drive_enable=0;daisy_input_tb=p[2];
-        cv_write(16'h10,16'(p));cv_write(16'h11,16'hffff);cv_write(16'h12,16'hffff);
-        cv_expect(16'h10,0);cv_expect(16'h11,0);cv_expect(16'h12,0);
-        cv_check(dut_con.DaisyChain_output0===1'b0,"unused daisy output stays low");
-        cv_check(usb_gpio===2'bzz,"unused GPIO never driven");
-        gpio_drive_enable=3;gpio_drive=p[1:0];#100;
-        cv_expect(16'h11,0);cv_check(usb_gpio===p[1:0],"external GPIO drive has no contention");
+task automatic cv_pin_cdc();
+    reg [2:0] old_value,new_value;
+    cv_write(16'h11,0);
+    gpio_drive_enable=3;gpio_drive=0;daisy_input_tb=0;
+    repeat(3) @(posedge dut_con.clk_48m);
+    #1;
+    for(integer p=1;p<=8;p++) begin
+        old_value={dut_con.daisy_in_raw,dut_con.gpio_in};
+        new_value=3'(p^(p>>1));
+        @(negedge dut_con.clk_48m);
+        {daisy_input_tb,gpio_drive}=new_value;
+        #1;cv_check({dut_con.daisy_in_raw,dut_con.gpio_in}===old_value,
+                    "pin changes cannot directly change register inputs");
+        @(posedge dut_con.clk_48m);
+        #1;cv_check({dut_con.daisy_in_raw,dut_con.gpio_in}===old_value,
+                    "first sampling stage is not exposed to register reads");
+        @(posedge dut_con.clk_48m);
+        #1;cv_check({dut_con.daisy_in_raw,dut_con.gpio_in}===new_value,
+                    "second sample reaches register inputs");
     end
     gpio_drive_enable=0;daisy_input_tb=0;
 endtask
@@ -199,19 +209,26 @@ endtask
 
 task automatic cv_registers();
     reg [15:0] pattern,d;
-    cv_unused_pins();
+    cv_pin_cdc();
     for(integer p=0;p<4;p++) begin
         case(p) 0:pattern=0;1:pattern=16'hffff;2:pattern=16'haaaa;3:pattern=16'h5555;endcase
         cv_write(4,pattern);cv_expect(4,pattern);cv_write(5,~pattern);cv_expect(5,~pattern);
         cv_write(2,pattern);cv_expect(2,pattern&15);
         cv_write(3,pattern);cv_expect(3,pattern&1);
         cv_check(dut_con.LEDn_0===~pattern[0],"active-low LED");
-        daisy_input_tb=pattern[1];cv_write(16'h10,pattern);cv_expect(16'h10,0);
-        cv_check(dut_con.DaisyChain_output0===1'b0,"unused daisy output");
+        daisy_input_tb=pattern[1];cv_write(16'h10,pattern);cv_expect(16'h10,pattern&3);
+        cv_check(dut_con.DaisyChain_output0===pattern[0],"daisy output");
         cv_write(16'h30,pattern);cv_expect(16'h30,pattern);
         cv_write(16'h32,pattern);cv_expect(16'h32,pattern);
         cv_write(16'h33,~pattern);cv_expect(16'h33,~pattern);
         cv_write(16'h60,pattern);cv_expect(16'h60,pattern&63);
+    end
+    for(integer oe=0;oe<4;oe++) for(integer value=0;value<4;value++) begin
+        gpio_drive_enable=0;cv_write(16'h11,(oe<<2)|value);
+        #100;for(integer b=0;b<2;b++)
+            cv_check(usb_gpio[b]===(oe[b] ? value[b]:1'bz),"GPIO output enable/high impedance");
+        gpio_drive_enable=~oe[1:0];gpio_drive=~value[1:0];
+        #100;cv_expect(16'h11,(oe<<2)|((value&oe)|((~value)&(~oe)&3)));
     end
     gpio_drive_enable=0;cv_write(16'h11,0);cv_write(2,0);
     for(integer ch=0;ch<4;ch++) begin
@@ -226,7 +243,7 @@ task automatic cv_registers();
     cv_check(!dut_con.wd_pet_w,"watchdog pet strobe clears");
     for(integer a=6;a<=9;a++) begin cv_read(a,d);cv_write(a,~d);cv_expect(a,d);end
     for(integer a=16'h34;a<=16'h36;a++) cv_expect(a,0);
-    cv_expect(16'h12,0);cv_expect(16'h5c,0);
+    cv_expect(16'h12,9);cv_expect(16'h5c,0);
     cv_read(16'h55,d);cv_check(d[15:13]==0,"timestamp high reserved bits");
     cv_read(16'h58,d);cv_check(d[15:4]==0,"fault register reserved bits");
     cv_read(16'h5f,d);cv_check(d[7:6]==0,"USB status reserved bits");
