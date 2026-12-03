@@ -299,6 +299,7 @@ task automatic cv_identity();
         cv_write(16'h61,round_index ? 16'hffff:16'd203);
         cv_expect(16'h62,4);cv_expect(16'h64,0);cv_expect(16'h200,0);
     end
+    cv_write(16'h61,0);cv_expect(16'h62,4);cv_expect(16'h64,0);cv_expect(16'h200,0);
     cv_reset(1);cv_expect(16'h62,0);cv_expect(16'h200,0);
     // A second request cancels an in-flight read and performs bounded cleanup.
     // Request through USB while the external EFB model refuses its ACK.
