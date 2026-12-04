@@ -93,11 +93,11 @@ task automatic lc_setup(input reg bist);
         tail_ch[1].asic_model.constant_val=16'haced; tail_ch[1].asic_model.data_mode=MODE_CONSTANT;
         tail_ch[2].asic_model.constant_val=16'haced; tail_ch[2].asic_model.data_mode=MODE_CONSTANT;
         tail_ch[3].asic_model.constant_val=16'haced; tail_ch[3].asic_model.data_mode=MODE_CONSTANT;
-        lc_cmd(1,REG_SPI_EN_MASK,15); lc_cmd(1,REG_SPI_CLK_DIV,31);
+        lc_cmd(1,REG_SPI_EN_MASK,15);
         for(ch=0;ch<4;ch=ch+1) lc_cfg(ch,1,8'h11);
         lc_cfg(0,6,bist);
         for(ch=0;ch<4;ch=ch+1) lc_cfg(ch,2,1);
-        lc_cmd(1,REG_SPI_CLK_DIV,0); lc_cmd(1,REG_ACQ_ALL_RUN,15);
+        lc_cmd(1,REG_ACQ_ALL_RUN,15);
         lc_write_mode=1;
     end
 endtask

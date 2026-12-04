@@ -2,7 +2,7 @@
 // Stimulus enters through USB commands, host backpressure and the MISO pins.
 // Internal signals are observed to prove an overlap happened, never forced.
 integer cv_since_tick=0,cv_tick_period=0;
-integer cv_shed_refused=0,cv_header_stops=0,cv_idle_divider_phase=0;
+integer cv_shed_refused=0,cv_header_stops=0;
 integer cv_packet_end_refused=0,cv_shed_held=0,cv_held_sent=0;
 wire [11:0] cv_tx_level=dut_con.cdc_tx.storage.wr_occupancy;
 always @(posedge usb_fifo_clk) if(dut_con.rst_n_66m)
@@ -19,7 +19,6 @@ always @(posedge dut_con.clk_48m) if(!dut_con.rst_n) cv_tick_seen<=0; else begin
     end else cv_since_tick<=cv_since_tick+1;
     if(dut_con.engine.discard_frame && !dut_con.telem_tx_ready && !dut_con.engine.crc_valid) cv_shed_refused++;
     if(dut_con.engine.state==dut_con.engine.S_HDR && dut_con.engine.hdr_idx!=0 && !dut_con.any_run) cv_header_stops++;
-    if(!dut_con.spi_cfg_m.active && dut_con.spi_cfg_m.pre_cnt==0 && dut_con.spi_cfg_m.sclk_pol) cv_idle_divider_phase++;
     if(dut_con.engine.state==dut_con.engine.S_HDR && dut_con.engine.hdr_idx==0 && dut_con.any_run &&
        dut_con.engine.header_admissible && dut_con.engine.discard_frame && !dut_con.cdc_tx_half_full) cv_shed_held++;
     // A shed frame never offers a word to the FIFO.
@@ -185,48 +184,6 @@ task automatic cv_full_queue_replace();
         link_driver_enable=0;link_driver_data=0;
     end
     cv_reset(0);cv_start();cv_frame(0);cv_frame(1);cv_reset(0);
-endtask
-
-// Change the read divider while a write shares the running leg's stream clock.
-// The divided clock is unused by that write: the command must still complete,
-// telemetry must recover as after any write, and a later divided read must work.
-task automatic cv_divider_during_write();
-    reg [15:0] d;
-    integer prior_hits;
-    bit hit;
-    hit=0;
-    cv_reset(0);cv_start();cv_frame(0);cv_frame(1);
-    begin: divider_search
-        for(integer attempt=0;attempt<96;attempt++) begin
-            integer old_divider,new_divider,gap;
-            old_divider=1+(attempt%3);new_divider=(attempt/3)%2 ? 2:0;gap=attempt/6;
-            cv_write(16'h60,old_divider);
-            cv_write(16'h30,16'haa00);cv_write(16'h32,0);cv_write(16'h33,0);
-            while(u_ft600q.telem_frames_pending()>0) cv_frame(0);
-            prior_hits=cv_idle_divider_phase;
-            wait(dut_con.engine.state==dut_con.engine.S_GAP);
-            u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),16'h31,16'hac);
-            repeat(8+gap) @(posedge dut_con.clk_48m);
-            u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),16'h60,new_divider);
-            cv_response(flags_wr(),16'h31,d);cv_response(flags_wr(),16'h60,d);
-            cv_check(d==new_divider,"divider write echo");
-            hit=cv_idle_divider_phase>prior_hits;
-            $display("DIVIDER during write: %0d to %0d gap %0d hit %0d",old_divider,new_divider,gap,hit);
-            cv_read(16'h31,d);cv_check(!d[3],"shared-clock write completes across the divider change");
-            cv_frame(0);cv_frame(0);cv_frame(1);
-            if(hit) disable divider_search;
-        end
-    end
-    cv_check(hit,"divider changes inside a shared-clock write");
-    cv_write(16'h140,0);
-    while(u_ft600q.telem_frames_pending()>0) cv_frame(0);
-    for(integer rate=0;rate<3;rate++) begin
-        cv_write(16'h60,rate==0 ? 0 : rate==1 ? 1 : 63);
-        cv_write(16'h30,16'haa00);cv_write(16'h31,16'h68);#80000;
-        cv_read(16'h35,d);cv_check(d[15:8]==8'h55,"divided read works after the divider change");
-    end
-    cv_write(16'h60,0);
-    cv_reset(0);
 endtask
 
 // Soft reset during a frame, on the clock of an engine read. The frame is cut
@@ -397,7 +354,6 @@ task automatic cv_frame_boundaries();
     cv_shed_at_header();
     cv_header_stop();
     cv_full_queue_replace();
-    cv_divider_during_write();
     cv_host_reset_mid_frame();
     cv_packet_end_refusal();
     cv_shed_decision_held();

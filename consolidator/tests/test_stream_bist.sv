@@ -20,8 +20,6 @@ task automatic run_SA_BIST();
     // Enable the physical SPI paths and use the documented low configuration rate.
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h000F);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h001F);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
 
     // SELF_TEST opcode 0x06 selects each Tail's internal ASIC-pattern source.

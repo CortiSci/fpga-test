@@ -31,12 +31,8 @@ task automatic run_SA_SINGLE_LEG_ACED();
 
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h0001);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h001F);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     single_leg_tail_write(8'h01, 8'h11); // RO_RSTn + MCLK_EN
     single_leg_tail_write(8'h02, 8'h01); // Tail normal telemetry
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h0000);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_ACQ_ALL_RUN, 16'h0001);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     tb_top.u_ft600q.discard_tx_capture(n_flush);

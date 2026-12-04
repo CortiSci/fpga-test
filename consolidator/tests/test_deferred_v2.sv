@@ -83,8 +83,6 @@ task automatic deferred_start_streaming();
 
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h000F);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h001F);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
 
     for (ch = 0; ch < 4; ch++) begin
 `ifdef ICARUS
@@ -100,8 +98,6 @@ task automatic deferred_start_streaming();
 `endif
     end
 
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h0000);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
 
     // ACQ_ALL_RUN triggers both ch_run and telem_start.
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_ACQ_ALL_RUN, 16'h000F);

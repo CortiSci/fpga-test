@@ -100,8 +100,6 @@ task automatic run_BER_STREAM();
     // ---- stream bring-up, as startSelfTestStream() ----------------------------
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h000F);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h001F);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     for (int ch = 0; ch < 4; ch++) begin
 `ifdef ICARUS
@@ -123,8 +121,6 @@ task automatic run_BER_STREAM();
 `endif
         spi_cfg_xact(ch[1:0], tx, 3'd2, rx);   // TELEM_EN = 1
     end
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h0000);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), 16'h0140, 16'h000F);   // ACQ_ALL_RUN
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     tb_top.u_ft600q.discard_tx_capture(n_flush);

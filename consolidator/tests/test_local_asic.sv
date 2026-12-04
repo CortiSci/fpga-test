@@ -28,14 +28,7 @@ initial begin: local_asic_sequence
     integer before_fill;
     reg [47:0] rx,tx;
     @(posedge devrst_n);#1000;
-`ifdef RUN_LOCAL_ASIC_FAST
-    for(integer la_div=0;la_div<3;la_div++) begin
-    u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),REG_SPI_CLK_DIV,la_div[15:0]);
-`else
     for(integer la_div=0;la_div<1;la_div++) begin
-    u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),REG_SPI_CLK_DIV,16'd31);
-`endif
-    u_ft600q.wait_response_frame_typed(m,f,a,d);
     u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),REG_SPI_EN_MASK,16'hf);
     u_ft600q.wait_response_frame_typed(m,f,a,d);
     for(la_channel=0;la_channel<4;la_channel++) begin

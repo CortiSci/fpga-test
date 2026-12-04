@@ -149,8 +149,6 @@ task automatic run_DEAD_LEG_CEILING();
     // ---- bring-up as the tool does it, LEG3 without its ASIC clock ---------
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, {12'h0, MASK});
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h001F);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     for (ch = 0; ch < 4; ch++) begin
         if (ch == DEAD_CH) tx = 48'h01_01_00_00_00_00;   // CTRL: RO_RSTn=1, MCLK_EN=0 -> no RO1_CLK: the dead leg

@@ -79,8 +79,6 @@ task automatic run_SA_USB_MICROSTALL();
     // ---- bring-up as the tool does it ----------------------------------------
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, {12'h0, MASK});
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h001F);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     for (ch = 0; ch < 4; ch++) begin
         if (!MASK[ch]) continue;

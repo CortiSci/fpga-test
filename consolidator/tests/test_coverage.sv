@@ -194,13 +194,12 @@ task automatic cv_tail_write(input integer ch,input [7:0] opcode,input [7:0] val
     cv_read(16'h0031,d);cv_check(!d[3],"tail write completed");
 endtask
 task automatic cv_tails_ready();
-    cv_write(16'h0002,15);cv_write(16'h0060,1);
+    cv_write(16'h0002,15);
     for(integer ch=0;ch<4;ch++) begin
         cv_tail_write(ch,8'h01,8'h11);
         cv_tail_write(ch,8'h06,8'h01);
         cv_tail_write(ch,8'h02,8'h01);
     end
-    cv_write(16'h0060,0);
 endtask
 task automatic cv_start();
     cv_tails_ready();cv_write(16'h0140,15);
@@ -251,7 +250,7 @@ task automatic cv_registers();
         cv_write(16'h30,pattern);cv_expect(16'h30,pattern);
         cv_write(16'h32,pattern);cv_expect(16'h32,pattern);
         cv_write(16'h33,~pattern);cv_expect(16'h33,~pattern);
-        cv_write(16'h60,pattern);cv_expect(16'h60,pattern&63);
+        cv_write(16'h60,pattern);cv_expect(16'h60,0); // removed tail command speed address
     end
     // The FT600 GPIO and spare-leg registers are removed: writes do nothing,
     // reads return zero and the GPIO pads stay high impedance.
@@ -362,7 +361,7 @@ endtask
 bit cv_waiting_deadline=0;
 
 task automatic cv_config();
-    integer before_go,before_reject,before_spi,divider;
+    integer before_go,before_reject,before_spi;
     bit rejected;
     reg [15:0] d;
     for(integer running=0;running<2;running++) begin
@@ -390,16 +389,14 @@ task automatic cv_config();
             cv_read(16'h35,d);cv_check(d[15:8]==8'h55,"legal ping after rejection");
         end
     end
-    for(integer rate=0;rate<4;rate++) begin
-        case(rate) 0:divider=0;1:divider=1;2:divider=31;3:divider=63;endcase
-        cv_write(16'h60,divider);
+    begin
         for(integer ch=0;ch<4;ch++) begin
             cv_write(2,1<<ch);cv_write(16'h30,16'haa00);cv_write(16'h31,16'h68|ch);#80000;
-            cv_read(16'h35,d);cv_check(d[15:8]==8'h55,"ping at divider 0/1/31/63 on each leg");
+            cv_read(16'h35,d);cv_check(d[15:8]==8'h55,"ping on each leg");
         end
     end
     cv_read(6,d);cv_check(cv_fault_bits[4],"rejection delivered as USB fault bit 4");
-    cv_write(2,15);cv_write(16'h140,0);cv_write(16'h60,1);
+    cv_write(2,15);cv_write(16'h140,0);
     for(integer pattern=0;pattern<4;pattern++) begin
         reg [15:0] value;
         case(pattern) 0:value=16'hffff;1:value=16'haaaa;2:value=16'h5555;3:value=0;endcase

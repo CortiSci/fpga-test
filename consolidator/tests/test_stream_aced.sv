@@ -113,8 +113,6 @@ task automatic run_SA_ACED();
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h000F);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
 
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h001F);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
 
     // ── Step 3: CTRL opcode 0x01 → ctrl_reg = 5'h11, all four tails ─────────
@@ -150,11 +148,6 @@ task automatic run_SA_ACED();
         end
     end
 
-    // Restore fast SPI clock for streaming path (spi_ch_stream drives SCLK via
-    // ODDRXE at clk_48m/2 = 25.6 MHz, independent of SPI_CLK_DIV; restoring here
-    // keeps the register in a clean state).
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h0000);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
 
     // ── Step 5: Start streaming on all four channels (ACQ_ALL_RUN) ──────────
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), 16'h0140, 16'h000F);

@@ -5,8 +5,7 @@
 // physical SPI bus → user_spi_slave / simple_ping_decoder → MISO response
 // captured by spi_cfg_ctrl → readable via REG_SPI_CFG_RD23.
 //
-// SPI clock: REG_SPI_CLK_DIV is set to 31 (800 kHz) at the start of each
-// channel test, matching the intended hardware bringup rate.
+// SPI clock: the tail command clock is fixed at 781.25 kHz.
 //
 // Expected response:
 //   rx[0] = wd_sts (0x00 — simple_ping_decoder has no watchdog reset flag)
@@ -17,9 +16,6 @@
 // before this file in tb_top.sv.
 // Do NOT add `timescale or import directives here.
 
-`ifdef RUN_FAST_CFG
-integer fast_cfg_div=0;
-`endif
 task automatic run_spi_ping_ch(input int ch);
 `ifdef ICARUS
     // Icarus cannot pass unpacked arrays as task parameters.  Use the packed
@@ -42,17 +38,6 @@ task automatic run_spi_ping_ch(input int ch);
     $display("[SP-%02d] ── PING Tail ch%0d (%s) at %0t ns ──────────────────",
              ch+1, ch, leg, $time);
 
-    // Set SCLK to 800 kHz (spi_clk_pre=31) before any SPI access.
-    // Power-up default is 0 (25.6 MHz); always set explicitly so tests are
-    // self-contained and independent of prior test state.
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(),
-`ifdef RUN_FAST_CFG
-                                       REG_SPI_CLK_DIV, fast_cfg_div[15:0]);
-`else
-                                       REG_SPI_CLK_DIV, 16'h001F);
-`endif
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    #200;
 
     // Enable only this channel
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(),

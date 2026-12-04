@@ -105,9 +105,9 @@ module tb_netlist;
         read_expected(16'h0004,16'hcefa);
         read_expected(7,expected_build[31:16]);read_expected(8,expected_build[15:0]);read_expected(9,16'(expected_dirty));
         read_expected(16'h0003,1);
-        command(1,2,15);command(1,16'h60,1);
+        command(1,2,15);
         for(integer ch=0;ch<4;ch++) begin tail_write(ch,16'h0111);tail_write(ch,16'h0201);end
-        command(1,16'h60,0);command(1,16'h140,15);
+        command(1,16'h140,15);
         telemetry(0);telemetry(1);telemetry(1);
         command(1,16'h140,0);
         command(1,16'h140,15);

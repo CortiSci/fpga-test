@@ -165,7 +165,6 @@ def group_decision() -> None:
 def start_self_test_stream(h: dx.Host, leg_mask: int = 0xF) -> None:
     """startSelfTestStream(mask): 800 kHz cfg SPI, MCLK on every tail, the selected legs enabled with
     CTRL 0x11 + SELF_TEST + TELEM_EN, then RUN on those legs."""
-    h.p.write_reg(dx.REG_SPI_CLK_DIV, 31, h.t, h.stray)
     for ch in range(4):
         h.spi_xact(ch, 2, [dx.TAIL_CTRL, 0x10], False)          # MCLK_EN board-wide
     h.p.write_reg(dx.REG_SPI_ENABLE_MASK, leg_mask, h.t, h.stray)

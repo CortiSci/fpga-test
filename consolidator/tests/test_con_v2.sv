@@ -7,7 +7,7 @@
 //   CU-02, CU-03  — fault monitor tests (same registers, same behavior)
 //   CU-04         — ESN reader test (same registers)
 //   CV-01         — FW_VERSION reads 0x0002
-//   CV-02         — SPI_CLK_DIV (0x0060) write / read-back
+//   CV-02         — the removed tail command speed address (0x0060) ignores writes and reads zero
 //   CV-03         — watchdog enable via first WD_PET (0x0052), read back WD_STS (0x0053) bit[2]
 //   CV-04         — STREAM_STS (0x005C) idle check
 
@@ -20,7 +20,7 @@ localparam logic [15:0] REG_FRAME_CNT_LO  = 16'h0056;
 localparam logic [15:0] REG_FRAME_CNT_RST = 16'h0057;
 localparam logic [15:0] REG_PAR_ERR_FLAGS = 16'h0058;
 localparam logic [15:0] REG_STREAM_STS    = 16'h005C;
-localparam logic [15:0] REG_SPI_CLK_DIV   = 16'h0060;
+localparam logic [15:0] ADDR_UNIMPLEMENTED_0060 = 16'h0060;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // spi_cfg_xact — composite SPI_CFG passthrough helper.
@@ -282,21 +282,17 @@ task automatic run_CV01();
         $display("[CV-01] PASS FW_VERSION = 0x%04h (V2)", d);
 endtask
 
-// CV-02: SPI_CLK_DIV (0x0060) write / read-back
-// Write pre=31 (800 kHz setting), verify read-back, then restore to 0 (fast mode).
+// CV-02: address 0x0060 is unimplemented; the tail command clock is fixed.
 task automatic run_CV02();
     logic [15:0] m, f, a, d;
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h001F);
+    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), ADDR_UNIMPLEMENTED_0060, 16'h001F);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_SPI_CLK_DIV, 16'h0);
+    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), ADDR_UNIMPLEMENTED_0060, 16'h0);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    if (d !== 16'h001F)
-        $error("[CV-02] SPI_CLK_DIV readback 0x%04h expected 0x001F", d);
+    if (d !== 16'h0000)
+        $error("[CV-02] address 0060 read 0x%04h expected 0x0000", d);
     else
-        $display("[CV-02] PASS SPI_CLK_DIV = 0x%04h (pre=31, 800 kHz)", d);
-    // Restore to 0 — leave in a clean known state; SP tests set their own rate
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h0000);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
+        $display("[CV-02] PASS address 0060 ignores writes and reads zero");
 endtask
 
 // CV-03: watchdog enable via first WD_PET, read back through WD_STS.

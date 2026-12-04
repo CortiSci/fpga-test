@@ -199,8 +199,6 @@ task automatic run_SA_HOST_XACT();
     // ── Bring-up, as ionm_test / the bring-up tool do it (tails programmed serially) ─
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h000F);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h001F);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     for (ch = 0; ch < 4; ch++) begin
 `ifdef ICARUS
@@ -346,8 +344,6 @@ task automatic run_LEG_PAUSE();
 
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h0009);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h001F);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     for (ch = 0; ch < 4; ch += 3) begin
 `ifdef ICARUS
@@ -483,8 +479,6 @@ task automatic run_STREAM_DIES();
     hx_armed_mask = 4'h9;
 
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h0009);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h001F);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     // Tails clocked and out of reset, but NOT streaming (no TELEM_EN yet).
@@ -640,8 +634,6 @@ task automatic run_FAULT_MID_CMD();
     hx_armed_mask = 4'h9;
 
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h0009);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h001F);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     for (ch = 0; ch < 4; ch += 3) begin
@@ -857,8 +849,6 @@ task automatic run_SA_USB_STALL_CMDS();
 
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h0009);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h001F);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     for (ch = 0; ch < 4; ch += 3) begin
 `ifdef ICARUS
@@ -1067,8 +1057,6 @@ task automatic run_IMP_CYCLE();
 
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h0009);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h001F);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     for (ch = 0; ch < 4; ch += 3) begin
 `ifdef ICARUS
@@ -1215,8 +1203,6 @@ task automatic run_SA_USB_STALL();
 
     // ── Bring-up as the tool did it: mask 0x9, tails 0 and 3 programmed ────────
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h0009);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h001F);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     for (ch = 0; ch < 4; ch += 3) begin
@@ -1453,8 +1439,6 @@ task automatic run_SA_USB_JITTER();
 
     // ── Bring-up as the tool did it ───────────────────────────────────────────
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, {12'h0, MASK});
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CLK_DIV, 16'h001F);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     for (ch = 0; ch < 4; ch++) begin

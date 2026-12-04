@@ -56,16 +56,16 @@ task automatic cv_read_start_overlap();
     cv_reset(0);cv_start();cv_frame(0);cv_frame(1);
     cv_write(16'h140,0);
     while(u_ft600q.telem_frames_pending()>0) cv_frame(0);
-    // Admit a slow read while stopped, then start RUN before it completes.
+    // Admit a read while stopped, then start RUN before it completes.
     // This differs from a read submitted against an already-streaming leg.
-    cv_write(16'h60,63);cv_write(16'h30,16'haa00);
+    cv_write(16'h30,16'haa00);
     cv_write(16'h31,16'h68);
     cv_check(dut_con.cfg_busy_w,"read is still in progress before RUN request");
     before_overlap=cv_cfg_read_run_overlap;
     cv_write(16'h140,15);
     cv_check(cv_cfg_read_run_overlap>before_overlap,"RUN overlaps an admitted read transaction");
     begin: poll_read_done
-        // Divider 63 needs about 70 us for 24 bits plus reply clocks.
+        // The read needs about 35 us for 24 bits plus reply clocks.
         for(integer polls=0;polls<1024;polls++) begin
             cv_read(16'h31,d);
             if(!d[3]) disable poll_read_done;
@@ -73,7 +73,7 @@ task automatic cv_read_start_overlap();
         $fatal(1,"admitted read did not complete after RUN started");
     end
     cv_read(16'h35,d);cv_check(d[15:8]==8'h55,"admitted read keeps its byte-2 reply");
-    cv_write(16'h60,0);cv_frame(0);cv_frame(0);cv_frame(1);
+    cv_frame(0);cv_frame(0);cv_frame(1);
     cv_reset(0);
 endtask
 

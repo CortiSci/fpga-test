@@ -110,7 +110,6 @@ REG_SPI_ENABLE_MASK = 0x0002
 REG_SPI_CFG_DATA, REG_SPI_CFG_CTRL, REG_SPI_CFG_DATA2 = 0x0030, 0x0031, 0x0032
 REG_SPI_CFG_DATA3 = 0x0033
 REG_SPI_CFG_RD01, REG_SPI_CFG_RD23, REG_SPI_CFG_RD45 = 0x0034, 0x0035, 0x0036
-REG_SPI_CLK_DIV = 0x0060
 REG_ACQ_ALL_RUN = 0x0140
 SPI_GO, SPI_RW, N_BYTES_SHIFT = 0x0008, 0x0004, 5
 TAIL_PING, TAIL_CTRL, TAIL_TELEM_EN = 0xAA, 0x01, 0x02
@@ -339,9 +338,6 @@ class Host:
         3 imp-odd.  The consolidator watchdog is deliberately left disabled so a
         slow (RTL) run cannot trip an 819 ms fault frame mid-capture."""
         info = {"ping": []}
-        # 800 kHz config SPI before any tail command (reset default 25.6 MHz is
-        # faster than the tail's 20.48 MHz MCLK and every command is dropped).
-        self.p.write_reg(REG_SPI_CLK_DIV, 31, self.t, self.stray)
         self.p.write_reg(REG_SPI_ENABLE_MASK, 0x000F, self.t, self.stray)
         for ch in range(4):
             info["ping"].append(self.tail_ping(ch))
