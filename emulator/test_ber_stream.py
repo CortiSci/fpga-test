@@ -167,7 +167,6 @@ def start_self_test_stream(h: dx.Host, leg_mask: int = 0xF) -> None:
     CTRL 0x11 + SELF_TEST + TELEM_EN, then RUN on those legs."""
     for ch in range(4):
         h.spi_xact(ch, 2, [dx.TAIL_CTRL, 0x10], False)          # MCLK_EN board-wide
-    h.p.write_reg(dx.REG_SPI_ENABLE_MASK, leg_mask, h.t, h.stray)
     for ch in range(4):
         if not (leg_mask >> ch) & 1:
             continue

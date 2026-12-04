@@ -54,7 +54,7 @@ dx.INJECT_ROWS=list(range(64)); dx.INJECT_LANES=list(range(a.lanes)); dx.INJECT_
 dx.Host.drain=lambda self,quiet_s:0
 orig=dx.PipeClient.write_reg
 def write(self,addr,data,timeout_s,stray=None):
-    if a.leg is not None and addr in (dx.REG_ACQ_ALL_RUN,dx.REG_SPI_ENABLE_MASK) and data: data=1<<a.leg
+    if a.leg is not None and addr==dx.REG_ACQ_ALL_RUN and data: data=1<<a.leg
     orig(self,addr,data,timeout_s,stray)
     if addr==dx.REG_ACQ_ALL_RUN and data:
         time.sleep(a.delay_ms/1000)

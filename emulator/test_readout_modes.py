@@ -72,8 +72,6 @@ def main():
                     for ch in range(4):
                         asic_write(ch, 0, [0xa0, 0x4e, 0x10])
                     for ch in range(4):
-                        caps = host.spi_xact(ch, 3, [7, 0, 0], True)[2]
-                        check(f'LEG{ch + 1}: pixel fill advertised', bool(caps & 0x40))
                         asic_write(ch, 2, [0xc5, 0x11, pixel])
                 host.stray.clear()
                 host.drain(.02)

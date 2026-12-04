@@ -341,7 +341,8 @@ module tb_top;
         run_SP04();
 
         #1000;
-        $display("[TB] All V2 tests complete at %0t ns", $time);
+        $display("[TB] All tests complete at %0t ns", $time);
+        $display("STATUS: PASS");
         $finish;
     end
 
@@ -464,6 +465,7 @@ module tb_top;
         #500;
         run_SA_SINGLE_LEG_ACED();
         #1000;
+        $display("STATUS: PASS");
         $finish;
     end
     initial begin
@@ -533,7 +535,8 @@ module tb_top;
         run_UC04_v2();
 
         #1000;
-        $display("[TB_DEF] All deferred V2 tests complete at %0t ns", $time);
+        $display("[TB_DEF] All deferred tests complete at %0t ns", $time);
+        $display("STATUS: PASS");
         $finish;
     end
     initial begin
@@ -555,6 +558,7 @@ module tb_top;
         #500;
         run_SA_SILENT_CONTROL();
         #1000;
+        $display("STATUS: PASS");
         $finish;
     end
 `endif

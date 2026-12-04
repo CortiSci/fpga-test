@@ -106,10 +106,9 @@ ELEC_MAP_H = DUT_ROOT / "Software Emulator" / "emulator" / "src" / "subqv3_elec_
 # --- protocol constants (mirrors Software Emulator/test_app/src/ionm_test.cpp) ---
 CMD_MAGIC, RESP_MAGIC, FLAG_WRITE = 0xAA55, 0x55AA, 0x0001
 TELEM_WORDS, PHASE_IDX, CRC_IDX = 4105, 4099, 4103
-REG_SPI_ENABLE_MASK = 0x0002
 REG_SPI_CFG_DATA, REG_SPI_CFG_CTRL, REG_SPI_CFG_DATA2 = 0x0030, 0x0031, 0x0032
 REG_SPI_CFG_DATA3 = 0x0033
-REG_SPI_CFG_RD01, REG_SPI_CFG_RD23, REG_SPI_CFG_RD45 = 0x0034, 0x0035, 0x0036
+REG_SPI_CFG_RD23 = 0x0035
 REG_ACQ_ALL_RUN = 0x0140
 SPI_GO, SPI_RW, N_BYTES_SHIFT = 0x0008, 0x0004, 5
 TAIL_PING, TAIL_CTRL, TAIL_TELEM_EN = 0xAA, 0x01, 0x02
@@ -326,8 +325,8 @@ class Host:
                 break
         if not want_rx:
             return []
-        rd = [self.p.read_reg(r, self.t, self.stray) for r in (REG_SPI_CFG_RD01, REG_SPI_CFG_RD23, REG_SPI_CFG_RD45)]
-        return [rd[0] >> 8, rd[0] & 0xFF, rd[1] >> 8, rd[1] & 0xFF, rd[2] >> 8, rd[2] & 0xFF]
+        # The consolidator keeps one reply byte, in the high half of 0035.
+        return [0, 0, self.p.read_reg(REG_SPI_CFG_RD23, self.t, self.stray) >> 8, 0, 0, 0]
 
     def tail_ping(self, ch: int) -> int:
         return self.spi_xact(ch, 3, [TAIL_PING, 0, 0], True)[2]
@@ -338,7 +337,6 @@ class Host:
         3 imp-odd.  The consolidator watchdog is deliberately left disabled so a
         slow (RTL) run cannot trip an 819 ms fault frame mid-capture."""
         info = {"ping": []}
-        self.p.write_reg(REG_SPI_ENABLE_MASK, 0x000F, self.t, self.stray)
         for ch in range(4):
             info["ping"].append(self.tail_ping(ch))
             if self.spi_xact(ch, 3, [8, 0, 0], True)[2] & 1:

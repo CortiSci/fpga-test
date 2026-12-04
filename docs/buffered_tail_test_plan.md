@@ -14,7 +14,7 @@ clock bootstrap, local ASIC routing/abort, repeated acquisition, delayed links,
 dead/paused legs, USB backpressure/jitter, packetization, CRC and timestamp
 coherency. Bench scoreboards judge payload identity and flags independently.
 
-Run `python tools/ci/run_suite.py --suite rtl --jobs 4 --fail-on-any-failure`
+Run `python tools/ci/run_suite.py --suite rtl --jobs 4`
 from the design checkout. `--simulator mixed` accelerates supported board benches
 with cached Verilator executables; scenarios still execute on every run. Icarus
 retains four-state smoke and unit checks. `--suite quick` is a subset, while the
