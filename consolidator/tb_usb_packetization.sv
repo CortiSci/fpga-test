@@ -37,7 +37,7 @@ module tb_usb_packetization;
     wire rd_en,wr_n,rd_n,oe_n,pop;
     wire tick_req,tick_valid;
     wire [15:0] td0,td1,td2,td3;
-    wire [3:0] undf,fill,full,empty,ovf,ovf_pulse,rd_mask,resync;
+    wire [3:0] undf,full,empty,ovf,ovf_pulse,rd_mask,resync;
     wire [19:0] counts;
     wire [15:0] tx_data,usb_data,crc_data,fifo_data;
     wire tx_valid,tx_ready,crc_init,crc_valid,crc_last,crc_done,busy;
@@ -77,14 +77,14 @@ module tb_usb_packetization;
         .clk(clk),.rst_n(rst_n),.sync_rst(start),
         .wd_data_0(source_word[0]),.wd_data_1(source_word[1]),.wd_data_2(source_word[2]),.wd_data_3(source_word[3]),.wd_valid(source_valid),
         .tick_req(tick_req),.tick_data_0(td0),.tick_data_1(td1),.tick_data_2(td2),.tick_data_3(td3),
-        .tick_valid(tick_valid),.tick_undf(undf),.fill_ge4(fill),.fifo_full(full),.fifo_empty(empty),
+        .tick_valid(tick_valid),.tick_undf(undf),.fifo_full(full),.fifo_empty(empty),
         .fifo_ovf(ovf),.fifo_word_cnt(counts),.ovf_pulse(ovf_pulse),
         .ch_local_rst(4'b0),.rd_mask(rd_mask),.flush(flush));
     telem_engine engine(.frame_done(frame_done),
         .clk(clk),.rst_n(rst_n),.telem_start(start),.run_any(1'b1),
         .ext_frame_cnt(frame_count),.frame_aligned(epoch),
         .tick_req(tick_req),.tick_data_0(td0),.tick_data_1(td1),.tick_data_2(td2),.tick_data_3(td3),
-        .tick_valid(tick_valid),.tick_undf(undf),.fill_ge4(fill),
+        .tick_valid(tick_valid),.tick_undf(undf),
         .leg_anchored(anchored),.leg_empty(empty),.legs_armed(live),.rd_mask(rd_mask),.leg_resync(resync),
         .crc_init(crc_init),.crc_valid(crc_valid),.crc_last(crc_last),.crc_data(crc_data),
         .crc_result(crc_result),.crc_result_valid(crc_done),

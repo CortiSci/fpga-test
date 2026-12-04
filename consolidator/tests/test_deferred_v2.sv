@@ -20,7 +20,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Helper: configure one Tail FPGA channel via SPI_CFG and arm streaming.
 //   ch    : 0-3 (leg index: 0=LEG1)
-// SPI_EN_MASK for the channel must already be set before calling.
 // Leaves ch_run UNSET (call CH_CTRL or ACQ_ALL_RUN afterwards).
 // ─────────────────────────────────────────────────────────────────────────────
 task automatic deferred_init_tail(input logic [1:0] ch);
@@ -46,7 +45,7 @@ endtask
 // SA-04: Leg FIFO overflow detection + FR-02 recovery (RUN_DEFERRED only)
 //
 // V2 contract: CH0_CTRL.RUN starts the telemetry engine through
-// any_run=|(ch_run & spi_enable); there is no V1-style "stream into an idle
+// any_run=|ch_run; there is no V1-style "stream into an idle
 // FIFO" state.  The V1 overflow/recovery scenario is therefore retired rather
 // than reproduced through an RTL or inter-FPGA bypass.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -81,8 +80,6 @@ task automatic deferred_start_streaming();
     int          n_flush;
 `endif
 
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h000F);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
 
     for (ch = 0; ch < 4; ch++) begin
 `ifdef ICARUS
@@ -133,8 +130,6 @@ task automatic deferred_stop_streaming();
     // The write takes effect before its response, but V2 holds that response
     // until S_GAP.  Drain the final zero-padded telemetry frame first.
     tb_top.u_ft600q.wait_telemetry_frame_v3_typed(hdr);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h0000);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
 
     // Wait for any in-progress frame to finish (framer completes the current
@@ -208,8 +203,8 @@ task automatic run_UC03_v2();
         else if (a !== REG_FW_VERSION)
             $error("[UC-03-V2] FAIL: ctrl response addr=0x%04h (expected FW_VERSION 0x%04h)",
                    a, REG_FW_VERSION);
-        else if (d !== 16'h0002)
-            $error("[UC-03-V2] FAIL: FW_VERSION=0x%04h (expected 0x0002)", d);
+        else if (d !== 16'h0000)
+            $error("[UC-03-V2] FAIL: FW_VERSION=0x%04h (expected 0x0000)", d);
         else
             $display("[UC-03-V2] PASS: ctrl deferred to frame boundary (FW_VERSION=0x%04h)", d);
     end
@@ -370,8 +365,8 @@ task automatic run_FR03_v2();
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     if (m !== RSP_MAGIC)
         $error("[FR-03-V2] FAIL: post-recovery read bad magic 0x%04h (design not recovered)", m);
-    else if (d !== 16'h0002)
-        $error("[FR-03-V2] FAIL: post-recovery FW_VERSION=0x%04h (expected 0x0002)", d);
+    else if (d !== 16'h0000)
+        $error("[FR-03-V2] FAIL: post-recovery FW_VERSION=0x%04h (expected 0x0000)", d);
     else
         $display("[FR-03-V2] PASS: design recovered after PLL lock-loss (FW_VERSION=0x%04h)", d);
 `else

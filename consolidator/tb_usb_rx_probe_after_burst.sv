@@ -42,7 +42,7 @@ module tb_usb_rx_probe_after_burst;
     wire [15:0] mover_data, rx_data, tx_data, reg_addr, reg_wdata;
     wire mover_valid, fifo_full, fifo_almost_full, fifo_empty;
     wire rx_ready, tx_valid, reg_we, fault_frame_sent, ctrl_early;
-    wire [4:0] fault_flags_sent;
+    wire [3:0] fault_flags_sent;
     wire mover_ready = ~fifo_almost_full & ~fifo_full;   // consolidator_top fsm_rx_ready
     wire rx_valid    = ~fifo_empty;                       // consolidator_top cmd_rx_valid
     reg  tx_ready = 1;                                    // TX CDC has room (nothing else is sending)
@@ -69,7 +69,7 @@ module tb_usb_rx_probe_after_burst;
     cmd_decoder dut(.clk(core_clk),.rst_n(rst_n),.rx_data(rx_data),.rx_valid(rx_valid),
         .rx_ready(rx_ready),.tx_data(tx_data),.tx_valid(tx_valid),.tx_ready(tx_ready),
         .reg_addr(reg_addr),.reg_wdata(reg_wdata),.reg_we(reg_we),.reg_ready(1'b1),.reg_rdata(reg_rdata),
-        .parity_events(4'b0),.fault_src(5'b0),.fault_frame_sent(fault_frame_sent),.fault_flags_sent(fault_flags_sent),
+        .parity_events(4'b0),.fault_src(4'b0),.fault_frame_sent(fault_frame_sent),.fault_flags_sent(fault_flags_sent),
         .framer_busy(framer_busy),.ctrl_early(ctrl_early));
 
     integer failures=0, passes=0, writes=0, responses=0, resp_idx=0, burst_responses=0;

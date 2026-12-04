@@ -22,7 +22,7 @@ module tb_usb_duplex_fuzz;
  wire mover_ready=!full&&!almost;
  reg [15:0] rx_words=0;
  reg [15:0] registers[0:31], reference[0:31];
- reg [4:0] fault_src=0; reg framer_busy=0;
+ reg [3:0] fault_src=0; reg framer_busy=0;
  wire [15:0] rdata=registers[addr[4:0]];
  ft600q_tlm model(.clk_66m(usb_clk),.rst_n(rst_n),.usb_fifo_d(bus_data),.usb_fifo_be(be),.rxf_n(rxf),.txe_n(txe),.rd_n(rd),.wr_n(wr),.oe_n(oe));
  ft600_245_fifo_fsm #(.PHASED_OUTPUT(1),.REGIONAL_ENABLE(REGIONAL)) mover(.usb_fifo_clk(usb_clk),.usb_launch_clk(launch_clk),.devrst_n(rst_n),.usb_fifo_d(bus_data),.usb_fifo_rxf_n(rxf),.usb_fifo_txe_n(txe),.usb_fifo_rd_n(rd),.usb_fifo_wr_n(wr),.usb_fifo_oe_n(oe),.cmd_out_data(mover_data),.cmd_out_valid(mover_valid),.cmd_out_ready(mover_ready),.tx_in_data(tx_head),.tx_in_valid(!tx_empty),.tx_in_ready(tx_pop),.tx_in_queued_words(tx_level),.telemetry_active(1'b0),.tx_source_idle(1'b1),.dbg_state(),.byte_enable_n(be_enable));
@@ -114,7 +114,7 @@ module tb_usb_duplex_fuzz;
    for(integer k=0;k<32;k++) check(registers[k]===reference[k],"independent register scoreboard");
   end
  endtask
- task pulse_fault(input [4:0] flags);
+ task pulse_fault(input [3:0] flags);
   begin @(negedge core_clk);fault_src=flags;@(negedge core_clk);fault_src=0;end
  endtask
  task reset_epoch;
@@ -179,11 +179,11 @@ module tb_usb_duplex_fuzz;
   // arriving mid-command must follow that command's complete response.
   expect_response(16'hffff,16'h0001,0);pulse_fault(1);settle();
   for(i=1;i<=3;i++) begin
-   expect_response(0,7,reference[7]);expect_response(16'hffff,16'h0010,0);
+   expect_response(0,7,reference[7]);expect_response(16'hffff,16'h0008,0);
    send_word(16'haa55);
    if(i>1) send_word(0);
    if(i>2) send_word(7);
-   wait(decoder.word_idx==i);pulse_fault(16);midword_faults++;
+   wait(decoder.word_idx==i);pulse_fault(8);midword_faults++;
    if(i<2) send_word(0);
    if(i<3) send_word(7);
    send_word(0);settle();

@@ -8,7 +8,7 @@ module tb_current_sense;
     wire [3:0] address;
     wire [7:0] data,status,result;
     integer passes=0,wb_transactions=0;
-    tail_asic_transaction #(.CONTROL_REGISTERS(1),.CURRENT_SENSE(1)) decoder(
+    tail_asic_transaction #(.CONTROL_REGISTERS(1),.CURRENT_SENSE(1),.BUILD_HASH(32'h1a2b3c4d),.BUILD_DIRTY(1'b1)) decoder(
         .clk(1'b0),.rst_n(rst),.fault(1'b0),.blocked(1'b0),
         .sclk(sclk),.ss_n(ss),.mosi(mosi),.asic_miso(1'b0),.response(response),
         .current_status(status),.current_result(result),.current_request(request),
@@ -41,7 +41,12 @@ module tb_current_sense;
     initial begin
         #1;rst=0;#100;rst=1;
         read(0,value);check(value==0,"reset has no valid result");
-        xfer(7,0,0,value);check(value==8'hff,"current-sense capability bit");
+        xfer(7,0,0,value);check(value==8'h1a,"build identifier byte 0");
+        xfer(7,1,0,value);check(value==8'h2b,"build identifier byte 1");
+        xfer(7,2,0,value);check(value==8'h3c,"build identifier byte 2");
+        xfer(7,3,0,value);check(value==8'h4d,"build identifier byte 3");
+        xfer(7,4,0,value);check(value==8'h01,"uncommitted-changes flag");
+        xfer(7,5,0,value);check(value==8'h00,"unused build index reads zero");
         submit('h80,'h80); // I2C control enable
         #1000;check(dut.done && dut.ack==request,"Wishbone finishes without SPI or ASIC clocks");
         read(0,value);check(value==2,"successful completion");

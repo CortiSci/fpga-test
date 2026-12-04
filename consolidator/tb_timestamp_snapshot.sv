@@ -18,7 +18,7 @@ module tb_timestamp_snapshot;
     telem_engine #(.CRC_BYTEWISE(1)) dut(.clk(clk),.rst_n(rst_n),.telem_start(start),
       .run_any(run),.ext_frame_cnt(timer),.frame_aligned(epoch),
       .tick_req(req),.tick_data_0(sample),.tick_data_1(16'b0),.tick_data_2(16'b0),.tick_data_3(16'b0),
-      .tick_valid(tv),.tick_undf(4'b0),.fill_ge4(4'b1),.leg_anchored(4'b1),.leg_empty(empty),
+      .tick_valid(tv),.tick_undf(4'b0),.leg_anchored(4'b1),.leg_empty(empty),
       .legs_armed(4'b1),.rd_mask(),.leg_resync(),.crc_init(ci),.crc_valid(cv),.crc_last(cl),
       .crc_data(cdata),.crc_result(crc),.crc_result_valid(cdone),
       .telem_tx_data(data),.telem_tx_valid(valid),.telem_tx_ready(ready),.drop_frame(drop),

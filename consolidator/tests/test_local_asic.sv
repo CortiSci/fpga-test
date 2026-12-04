@@ -29,12 +29,12 @@ initial begin: local_asic_sequence
     reg [47:0] rx,tx;
     @(posedge devrst_n);#1000;
     for(integer la_div=0;la_div<1;la_div++) begin
-    u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),REG_SPI_EN_MASK,16'hf);
-    u_ft600q.wait_response_frame_typed(m,f,a,d);
     for(la_channel=0;la_channel<4;la_channel++) begin
-        spi_cfg_xact(2'(la_channel),48'h070000000000,3,rx);
-        la_check((rx[31:24] & 8'h7f)==8'h7f,"local ASIC capability exposed through USB");
-        la_check(rx[31],"current-sense capability exposed through USB");
+        // The simulated tail carries the unsubstituted build identifier, zero.
+        for(integer la_index=0;la_index<5;la_index++) begin
+            tx={8'h07,la_index[7:0],32'b0};spi_cfg_xact(2'(la_channel),tx,3,rx);
+            la_check(rx[31:24]==0,"tail build identifier readable through USB");
+        end
         // Existing generic SPI transport reaches each tail's hard I2C engine.
         // A distinct prescaler byte proves routing and does not touch ASICs.
         tx={8'h30,8'h82,6'b0,la_channel[1:0],24'b0};

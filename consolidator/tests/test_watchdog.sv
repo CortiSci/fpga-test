@@ -63,41 +63,38 @@ task automatic run_WD_BITE();
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_TOKEN_HI, 16'h1234);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h000F);
+    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), 16'h0003, 16'h0000);   // LED off (reset value is on)
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    // (No ACQ_ALL_RUN here: with legs enabled and run but no tail streaming, an
-    // idle-high MISO anchors a receiver on 0xFFFF words and the engine emits a
-    // garbage frame that swallows the command responses — a separate finding.)
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), 16'h0052, 16'h0001);   // last pet
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_SPI_EN_MASK, 16'h0);
+    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), 16'h0003, 16'h0);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    if (d[3:0] !== 4'hF) begin n_fail++; $display("[WD-03] FAIL SPI_EN_MASK before bite = 0x%04h (expected 0x000F)", d); end
+    if (d[0] !== 1'b0) begin n_fail++; $display("[WD-03] FAIL LED before bite = 0x%04h (expected 0)", d); end
     else n_pass++;
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_TOKEN_HI, 16'h0);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     if (d !== 16'h1234) begin n_fail++; $display("[WD-03] FAIL TOKEN_HI before bite = 0x%04h (expected 0x1234)", d); end
-    else begin n_pass++; $display("[WD-03] PASS state set: TOKEN_HI=0x1234, SPI_EN_MASK=0xF; pets now stop  t=%0t", $time); end
+    else begin n_pass++; $display("[WD-03] PASS state set: scratch=0x1234, LED off; pets now stop  t=%0t", $time); end
 
     // ── WD-04 no pets: the bite must reset the fabric and report itself ──────
     #BITE_WAIT;
     // The ONLY packet the consolidator may send unasked is the global fault packet.
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    if (m !== 16'h55AA || f !== 16'hFFFF || a[3] !== 1'b1 || d !== 16'h0000) begin
+    if (m !== 16'h55AA || f !== 16'hFFFF || a[2] !== 1'b1 || d !== 16'h0000) begin
         n_fail++;
-        $display("[WD-04] FAIL no watchdog fault packet after the bite window: got {%04h %04h %04h %04h} (expected {55AA FFFF xxx8 0000})", m, f, a, d);
+        $display("[WD-04] FAIL no watchdog fault packet after the bite window: got {%04h %04h %04h %04h} (expected {55AA FFFF xxx4 0000})", m, f, a, d);
     end else begin
         n_pass++;
-        $display("[WD-04] PASS fault packet {55AA FFFF %04h 0000}: flag bit 3 = watchdog  t=%0t", a, $time);
+        $display("[WD-04] PASS fault packet {55AA FFFF %04h 0000}: flag bit 2 = watchdog  t=%0t", a, $time);
     end
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_TOKEN_HI, 16'h0);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     if (d !== 16'hCEFA) begin n_fail++; $display("[WD-04] FAIL TOKEN_HI after bite = 0x%04h (expected reset value 0xCEFA)", d); end
     else begin n_pass++; $display("[WD-04] PASS TOKEN_HI back at its reset value 0xCEFA"); end
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_SPI_EN_MASK, 16'h0);
+    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), 16'h0003, 16'h0);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    if (d[3:0] !== 4'h0) begin n_fail++; $display("[WD-04] FAIL SPI_EN_MASK after bite = 0x%04h (expected 0: legs disabled, acquisition stopped)", d); end
-    else begin n_pass++; $display("[WD-04] PASS SPI_EN_MASK = 0: acquisition disabled by the bite"); end
+    if (d[0] !== 1'b1) begin n_fail++; $display("[WD-04] FAIL LED after bite = 0x%04h (expected its reset value 1)", d); end
+    else begin n_pass++; $display("[WD-04] PASS LED back at its reset value"); end
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), 16'h0053, 16'h0);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     if (d[2:0] !== 3'b000) begin n_fail++; $display("[WD-04] FAIL WD_STS after bite = 0x%04h (expected 0: disarmed and cleared by the reset)", d); end

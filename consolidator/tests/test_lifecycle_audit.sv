@@ -57,7 +57,7 @@ task automatic lc_cmd(input reg wr,input reg [15:0] addr,input reg [15:0] value)
         for(n=0;n<12 && !seen;n=n+1) begin
             lc_packet();
             if(!lc_kind) begin
-                if(lc_transition && lc_words[1]===16'hffff && lc_words[2]===16'h0020) begin
+                if(lc_transition && lc_words[1]===16'hffff && lc_words[2]===16'h0010) begin
                     lc_parity_reports=lc_parity_reports+1;
                     $display("[LC] transition parity report count=%h",lc_words[3]);
                 end else begin
@@ -93,7 +93,6 @@ task automatic lc_setup(input reg bist);
         tail_ch[1].asic_model.constant_val=16'haced; tail_ch[1].asic_model.data_mode=MODE_CONSTANT;
         tail_ch[2].asic_model.constant_val=16'haced; tail_ch[2].asic_model.data_mode=MODE_CONSTANT;
         tail_ch[3].asic_model.constant_val=16'haced; tail_ch[3].asic_model.data_mode=MODE_CONSTANT;
-        lc_cmd(1,REG_SPI_EN_MASK,15);
         for(ch=0;ch<4;ch=ch+1) lc_cfg(ch,1,8'h11);
         lc_cfg(0,6,bist);
         for(ch=0;ch<4;ch=ch+1) lc_cfg(ch,2,1);
@@ -114,7 +113,7 @@ task automatic lc_recover(input reg bist,input integer watermark,input reg allow
         for(f=0;f<16 && consecutive<2;f=f+1) begin
             lc_packet(); good=lc_kind && lc_start>=watermark;
             if(!lc_kind) begin
-                if(lc_transition && lc_words[1]===16'hffff && lc_words[2]===16'h0020)
+                if(lc_transition && lc_words[1]===16'hffff && lc_words[2]===16'h0010)
                     lc_parity_reports=lc_parity_reports+1;
                 else $fatal(1,"LC unexpected response during recovery %h %h %h",
                             lc_words[1],lc_words[2],lc_words[3]);
@@ -173,9 +172,9 @@ task automatic run_lifecycle_audit;
         // write-only reinitialization; physical GSR is explicitly out of scope.
         // Reset/reinit clears the tail's arm latch. Re-arm its receiver too;
         // leaving CH_RUN continuously high cannot send a new MOSI arm pulse.
-        lc_cmd(1,16'h0100,0);
+        lc_cmd(1,REG_ACQ_ALL_RUN,14);
         lc_cfg(0,2,0); lc_cfg(0,1,8'h11); lc_cfg(0,6,0); lc_cfg(0,2,1);
-        lc_cmd(1,16'h0100,1);
+        lc_cmd(1,REG_ACQ_ALL_RUN,15);
         mark=u_ft600q.tx_wr_ptr; lc_recover(0,mark,1);
         lc_checks=lc_checks+1; $display("[LC] PASS: reset opcode and write-only reinit");
 `elsif LC_CORE_RESET
@@ -201,7 +200,7 @@ task automatic run_lifecycle_audit;
         lc_cursor=u_ft600q.tx_wr_ptr; u_ft600q.tx_frame_pos=0;
         lc_cmd(0,REG_ACQ_ALL_RUN,0);
         if(lc_words[3] !== 0) $fatal(1,"LC host reset left RUN set");
-        lc_cmd(1,REG_SPI_EN_MASK,15); lc_cmd(1,REG_ACQ_ALL_RUN,15);
+        lc_cmd(1,REG_ACQ_ALL_RUN,15);
         mark=u_ft600q.tx_wr_ptr; lc_recover(0,mark,0);
 `endif
         lc_cmd(1,REG_ACQ_ALL_RUN,0);

@@ -7,12 +7,12 @@ module tb_leg_quad_fifo;
     reg [63:0] data=0;
     wire [63:0] result;
     wire tick_valid;
-    wire [3:0] underflow, fill, full, empty, overflow, lost;
+    wire [3:0] underflow, full, empty, overflow, lost;
     wire [19:0] counts;
     always #10 clk=~clk;
     leg_quad_fifo dut(clk,rst_n,sync_rst,data[15:0],data[31:16],
         data[47:32],data[63:48],valid,tick_req,result[15:0],result[31:16],
-        result[47:32],result[63:48],tick_valid,underflow,fill,full,empty,
+        result[47:32],result[63:48],tick_valid,underflow,full,empty,
         overflow,counts,lost,local_rst,mask,flush);
     reg [15:0] model[0:3][0:3];
     integer wr[0:3], rd[0:3], count[0:3];

@@ -39,11 +39,6 @@ task automatic run_spi_ping_ch(input int ch);
              ch+1, ch, leg, $time);
 
 
-    // Enable only this channel
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(),
-                                       REG_SPI_EN_MASK, 16'h0001 << ch);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    #200;
 
     // 3-byte PING: byte0=opcode(0xAA), bytes1-2=zero padding.
     // n_bytes=3 holds SS_N low through byte2, allowing simple_ping_decoder
@@ -90,10 +85,6 @@ task automatic run_spi_ping_ch(input int ch);
     end
 `endif
 
-    // Disable channel before moving to next
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(),
-                                       REG_SPI_EN_MASK, 16'h0000);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #1000;
 endtask
 

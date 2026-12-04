@@ -23,20 +23,17 @@ task automatic run_SM02();
     $display("[SM-02] PASS (verify no X on CDC FIFO flags in waveform)");
 endtask
 
-// SM-03: SPI_ENABLE_MASK write / read-back via USB (0x0002)
+// SM-03: scratch word write / read-back via USB (0x0005)
 task automatic run_SM03();
     logic [15:0] m, f, a, d;
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h000F);
+    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), 16'h0005, 16'hA5C3);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_SPI_EN_MASK, 16'h0000);
+    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), 16'h0005, 16'h0000);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    if (d !== 16'h000F)
-        $error("[SM-03] SPI_ENABLE_MASK readback 0x%04h, expected 0x000F", d);
+    if (d !== 16'hA5C3)
+        $error("[SM-03] scratch readback 0x%04h, expected 0xA5C3", d);
     else
-        $display("[SM-03] PASS (SPI_ENABLE_MASK = 0x%04h)", d);
-    // Restore
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h0000);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
+        $display("[SM-03] PASS (scratch = 0x%04h)", d);
 endtask
 
 // SM-04: DaisyChain GPIO — write GPIO_DAISY_CTRL bit0=1, verify read-back

@@ -22,11 +22,11 @@ esn_efb dut(
     .clk(clk),.tick_2k5(tick),.rst_n(rst_n && !soft_reset),
     .flash_word_data(flash_word_data),.flash_busy(flash_busy),
     .flash_valid(flash_valid),.flash_error(flash_error),.flash_word_addr(addr[6:0]));
-reg_map_v2 regs(
+reg_map regs(
     .build_word(host_read),.clk(clk),.rst_n(rst_n),.addr(addr),.wdata(wdata),.we(we),.rdata(rdata),
     .flash_word_data(flash_word_data),.flash_busy(flash_busy),
     .flash_valid(flash_valid),.flash_error(flash_error),.sw_reset(soft_reset),
-    .cdc_ovfl_live(1'b0),.fault_frame_sent(1'b0),.fault_flags_sent(5'b0));
+    .tx_queue_high(1'b0));
 integer passed=0;
 integer i;
 task check(input bit condition,input string message);

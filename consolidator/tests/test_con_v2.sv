@@ -6,7 +6,7 @@
 //   spi_cfg_xact  — composite SPI_CFG passthrough helper (same as production)
 //   CU-02, CU-03  — fault monitor tests (same registers, same behavior)
 //   CU-04         — ESN reader test (same registers)
-//   CV-01         — FW_VERSION reads 0x0002
+//   CV-01         — FW_VERSION reads 0x0000
 //   CV-02         — the removed tail command speed address (0x0060) ignores writes and reads zero
 //   CV-03         — watchdog enable via first WD_PET (0x0052), read back WD_STS (0x0053) bit[2]
 //   CV-04         — STREAM_STS (0x005C) idle check
@@ -14,7 +14,7 @@
 // V2-only register addresses (not in usb_cmd_pkg which covers shared addresses)
 localparam logic [15:0] REG_WD_PET        = 16'h0052;
 localparam logic [15:0] REG_WD_STS        = 16'h0053;
-// 0x0054 (WD_EN) removed in reg_map_v2 — watchdog enables on first WD_PET wdata[0]=1
+// The watchdog arms on the first WD_PET with wdata[0]=1.
 localparam logic [15:0] REG_FRAME_CNT_HI  = 16'h0055;
 localparam logic [15:0] REG_FRAME_CNT_LO  = 16'h0056;
 localparam logic [15:0] REG_FRAME_CNT_RST = 16'h0057;
@@ -59,7 +59,7 @@ task automatic spi_cfg_xact(
 
     if (n_bytes > 3'd4) begin
         tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CFG_DATA3,
-                                           {tx_bytes[4], tx_bytes[5]});
+                                           {tx_bytes[4], 8'h00});
         tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     end
 
@@ -87,20 +87,11 @@ task automatic spi_cfg_xact(
         $error("[spi_cfg_xact] BUSY did not clear: ch=%0d n_bytes=%0d opcode=0x%02h",
                ch_sel, n_bytes, tx_bytes[0]);
 
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_SPI_CFG_RD01, 16'h0);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    rx_bytes[0] = d[15:8];
-    rx_bytes[1] = d[7:0];
-
+    // The consolidator keeps one reply byte, in the high half of 0035.
+    rx_bytes[0] = 0; rx_bytes[1] = 0; rx_bytes[3] = 0; rx_bytes[4] = 0; rx_bytes[5] = 0;
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_SPI_CFG_RD23, 16'h0);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     rx_bytes[2] = d[15:8];
-    rx_bytes[3] = d[7:0];
-
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_SPI_CFG_RD45, 16'h0);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    rx_bytes[4] = d[15:8];
-    rx_bytes[5] = d[7:0];
 endtask
 `else
 task automatic spi_cfg_xact(
@@ -124,7 +115,7 @@ task automatic spi_cfg_xact(
 
     if (n_bytes > 3'd4) begin
         tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_CFG_DATA3,
-                                           {tx_bytes[15:8], tx_bytes[7:0]});
+                                           {tx_bytes[15:8], 8'h00});
         tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     end
 
@@ -146,17 +137,11 @@ task automatic spi_cfg_xact(
         $error("[spi_cfg_xact] BUSY did not clear: ch=%0d n_bytes=%0d opcode=0x%02h",
                ch_sel, n_bytes, tx_bytes[47:40]);
 
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_SPI_CFG_RD01, 16'h0);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    rx_bytes[47:40] = d[15:8]; rx_bytes[39:32] = d[7:0];
-
+    // The consolidator keeps one reply byte, in the high half of 0035.
+    rx_bytes = 48'h0;
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_SPI_CFG_RD23, 16'h0);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    rx_bytes[31:24] = d[15:8]; rx_bytes[23:16] = d[7:0];
-
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_SPI_CFG_RD45, 16'h0);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    rx_bytes[15:8] = d[15:8]; rx_bytes[7:0] = d[7:0];
+    rx_bytes[31:24] = d[15:8];
 endtask
 `endif  // !ICARUS (spi_cfg_xact)
 
@@ -271,15 +256,15 @@ task automatic run_CU04();
 `endif
 endtask
 
-// CV-01: FW_VERSION must read 0x0002 (V2 identifier)
+// CV-01: FW_VERSION must read 0x0000
 task automatic run_CV01();
     logic [15:0] m, f, a, d;
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_FW_VERSION, 16'h0);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    if (d !== 16'h0002)
-        $error("[CV-01] FW_VERSION 0x%04h expected 0x0002", d);
+    if (d !== 16'h0000)
+        $error("[CV-01] FW_VERSION 0x%04h expected 0x0000", d);
     else
-        $display("[CV-01] PASS FW_VERSION = 0x%04h (V2)", d);
+        $display("[CV-01] PASS FW_VERSION = 0x%04h", d);
 endtask
 
 // CV-02: address 0x0060 is unimplemented; the tail command clock is fixed.
@@ -296,7 +281,7 @@ task automatic run_CV02();
 endtask
 
 // CV-03: watchdog enable via first WD_PET, read back through WD_STS.
-// The standalone WD_EN register (0x0054) was removed in reg_map_v2: the watchdog
+// There is no standalone enable register: the watchdog
 // is enabled by the FIRST WD_PET (0x0052) write with wdata[0]=1, and its enabled
 // state is reported by WD_STS (0x0053) bit[2].  The enable is sticky (no disable
 // register), but the 819 ms timeout is far longer than the <10 ms sim, so it

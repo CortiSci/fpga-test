@@ -197,8 +197,6 @@ task automatic run_SA_HOST_XACT();
     tb_top.tail_ch[3].asic_model.data_mode = MODE_UNIQUE;
 
     // ── Bring-up, as ionm_test / the bring-up tool do it (tails programmed serially) ─
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h000F);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     for (ch = 0; ch < 4; ch++) begin
 `ifdef ICARUS
@@ -342,8 +340,6 @@ task automatic run_LEG_PAUSE();
     tb_top.tail_ch[3].asic_model.data_mode = MODE_UNIQUE;
     hx_armed_mask = 4'h9;
 
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h0009);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     for (ch = 0; ch < 4; ch += 3) begin
 `ifdef ICARUS
@@ -429,7 +425,7 @@ endtask
 `endif
 `ifdef HX_NEED_CFG_WRITE2
 // A WRITE-mode cfg transaction (rw=1): the only kind a streaming leg accepts
-// (reads and passthroughs to a running leg are rejected — fault bit 4).
+// (reads and passthroughs to a running leg are rejected — fault bit 3).
 // 2 bytes: opcode + data.  ~25 us at the divided clock; wait 100 us.
 task automatic cfg_write2(input logic [1:0] c, input logic [7:0] b0, input logic [7:0] b1);
     logic [15:0] mm, ff, aa, dd;
@@ -478,8 +474,6 @@ task automatic run_STREAM_DIES();
     tb_top.tail_ch[3].asic_model.data_mode = MODE_UNIQUE;
     hx_armed_mask = 4'h9;
 
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h0009);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     // Tails clocked and out of reset, but NOT streaming (no TELEM_EN yet).
     for (ch = 0; ch < 4; ch += 3) begin
@@ -600,7 +594,7 @@ endtask
 // ---------------------------------------------------------------------------
 // FAULT-MID-CMD — a fault frame must never cost the host a command.
 // 2026-09-10 14:51:01 and 14:51:04 (bring-up log): the tool's passthrough
-// request to a streaming leg was rejected by the consolidator (fault bit 4,
+// request to a streaming leg was rejected by the consolidator (fault bit 3,
 // cfg_spi_collision) and the very next register read got no response for
 // 3 s.  cmd_decoder dispatched the fault frame with rx_ready still high, so
 // the read's four words were popped from the command FIFO while the frame
@@ -633,8 +627,6 @@ task automatic run_FAULT_MID_CMD();
     tb_top.tail_ch[3].asic_model.data_mode = MODE_UNIQUE;
     hx_armed_mask = 4'h9;
 
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h0009);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     for (ch = 0; ch < 4; ch += 3) begin
 `ifdef ICARUS
@@ -847,8 +839,6 @@ task automatic run_SA_USB_STALL_CMDS();
     tb_top.tail_ch[3].asic_model.data_mode = MODE_UNIQUE;
     hx_armed_mask = 4'h9;
 
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h0009);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     for (ch = 0; ch < 4; ch += 3) begin
 `ifdef ICARUS
@@ -888,10 +878,10 @@ task automatic run_SA_USB_STALL_CMDS();
         tb_top.u_ft600q.set_txe_backpressure(1'b1);
         #(STALL_NS / 4);
         // The tool's 14:23:53 traffic: SPI_CFG arm writes + a register read, while
-        // the FT600 is full.  Here: token write, mask read, token read, WD pet.
+        // the FT600 is full.  Here: token write, run mask read, token read, WD pet.
         $display("[SA-USBSTALL-CMDS] gap %0d: %0d commands issued while not reading  t=%0t", k, N_CMD, $time);
         tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_TOKEN_HI,    16'h1230 + k);
-        tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_SPI_EN_MASK, 16'h0000);
+        tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_ACQ_ALL_RUN,  16'h0000);
         tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_TOKEN_HI,    16'h0000);
         tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), 16'h0052,        16'h0000);   // WD_PET, bit0 clear
         #DRAIN_NS;
@@ -946,7 +936,7 @@ task automatic run_SA_USB_STALL_CMDS();
             if (m !== 16'h55AA || a !== REG_TOKEN_HI || d !== (16'h1230 + k)) begin n_fail++; $display("[SA-USBSTALL-CMDS] FAIL gap %0d resp 1: {%04h %04h %04h %04h} (expected token write echo 0x%04h)", k, m, f, a, d, 16'h1230 + k); end
             else n_pass++;
             tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-            if (m !== 16'h55AA || a !== REG_SPI_EN_MASK || d[3:0] !== 4'h9) begin n_fail++; $display("[SA-USBSTALL-CMDS] FAIL gap %0d resp 2: {%04h %04h %04h %04h} (expected SPI_EN_MASK 0x0009)", k, m, f, a, d); end
+            if (m !== 16'h55AA || a !== REG_ACQ_ALL_RUN || d[3:0] !== 4'h9) begin n_fail++; $display("[SA-USBSTALL-CMDS] FAIL gap %0d resp 2: {%04h %04h %04h %04h} (expected run mask 0x0009)", k, m, f, a, d); end
             else n_pass++;
             tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
             if (m !== 16'h55AA || a !== REG_TOKEN_HI || d !== (16'h1230 + k)) begin n_fail++; $display("[SA-USBSTALL-CMDS] FAIL gap %0d resp 3: {%04h %04h %04h %04h} (expected TOKEN_HI 0x%04h)", k, m, f, a, d, 16'h1230 + k); end
@@ -989,7 +979,7 @@ endtask
 // 2026-09-10 19:24): with two legs streaming, the host's capture reader stops
 // (the FT600 fills for ~1.5 ms), then, reading again, the tool sends
 //   RUN=0 (CH_CTRL leg 0)  ->  CS2_PASS  ->  3-byte Pixel write  ->  TELEM_EN
-//   ->  SPI_EN_MASK  ->  RUN=1
+//   ->  RUN=1
 // waiting for each response.  After 97 pixels the FT_WritePipe of the next
 // command timed out (status 19) with the previous command answered 1 ms
 // earlier.  This bench pins the FPGA's side of that cycle, N_CYCLE times:
@@ -1055,8 +1045,6 @@ task automatic run_IMP_CYCLE();
     tb_top.tail_ch[3].asic_model.data_mode = MODE_UNIQUE;
     hx_armed_mask = 4'h9;
 
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h0009);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     for (ch = 0; ch < 4; ch += 3) begin
 `ifdef ICARUS
@@ -1098,14 +1086,13 @@ task automatic run_IMP_CYCLE();
         #GAP_NS;
         tb_top.u_ft600q.set_txe_backpressure(1'b0);
         $display("[SA-IMP-CYCLE] cycle %0d: RUN=0 leg 0 (mid-frame, FT600 was full)  t=%0t", k, $time);
-        ic_cmd(flags_wr(), 16'h0100, 16'h0000, "RUN=0");
+        ic_cmd(flags_wr(), 16'h0140, 16'h0008, "RUN=0");
         // the tool's asicPassthroughWrite: CS2_PASS then the 3-byte pixel word,
-        // then TELEM_EN, mask, RUN — each a register write pair answered in turn
+        // then TELEM_EN, RUN — each a register write pair answered in turn
         cfg_write2(2'd0, 8'h02, 8'h00);                 // stop tail capture before local configuration
         spi_local_asic_write(2'd0,1'b1,24'hc51101);
         cfg_write2(2'd0, 8'h02, 8'h01);                 // TELEM_EN normal
-        ic_cmd(flags_wr(), REG_SPI_EN_MASK, 16'h0009, "SPI_EN_MASK");
-        ic_cmd(flags_wr(), 16'h0100, 16'h0001, "RUN=1");
+        ic_cmd(flags_wr(), 16'h0140, 16'h0009, "RUN=1");
         // 2. nothing left unread in the FT600's OUT FIFO
         #200_000;
         queued = tb_top.u_ft600q.rx_count();
@@ -1202,8 +1189,6 @@ task automatic run_SA_USB_STALL();
     hx_armed_mask = 4'h9;
 
     // ── Bring-up as the tool did it: mask 0x9, tails 0 and 3 programmed ────────
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h0009);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     for (ch = 0; ch < 4; ch += 3) begin
 `ifdef ICARUS
@@ -1367,11 +1352,11 @@ always @(posedge tb_top.dut_con.engine.clk) begin
                  tb_top.dut_con.engine.tick_cnt, tb_top.dut_con.engine.state, tb_top.dut_con.quad.cnt3);
     if (tb_top.dut_con.engine.phase_locked_0 != dbg_pl0_q)
         $display("[DBG] t=%0t leg0 aligned=%b tick_cnt=%0d phase_save=%0d anchored=%b wait_out=%b cnt0=%0d", $time,
-                 tb_top.dut_con.engine.phase_locked_0, tb_top.dut_con.engine.tick_cnt, tb_top.dut_con.engine.phase_save_0,
+                 tb_top.dut_con.engine.phase_locked_0, tb_top.dut_con.engine.tick_cnt, 0,
                  tb_top.dut_con.engine.leg_anchored[0], tb_top.dut_con.engine.wait_out, tb_top.dut_con.quad.cnt0);
     if (tb_top.dut_con.engine.phase_locked_3 != dbg_pl3_q)
         $display("[DBG] t=%0t leg3 aligned=%b tick_cnt=%0d phase_save=%0d anchored=%b wait_out=%b cnt3=%0d", $time,
-                 tb_top.dut_con.engine.phase_locked_3, tb_top.dut_con.engine.tick_cnt, tb_top.dut_con.engine.phase_save_3,
+                 tb_top.dut_con.engine.phase_locked_3, tb_top.dut_con.engine.tick_cnt, 0,
                  tb_top.dut_con.engine.leg_anchored[3], tb_top.dut_con.engine.wait_out, tb_top.dut_con.quad.cnt3);
     if (tb_top.dut_con.engine.leg_anchored[0] != dbg_anch0_q)
         $display("[DBG] t=%0t leg0 anchored=%b tick_cnt=%0d state=%0d", $time, tb_top.dut_con.engine.leg_anchored[0],
@@ -1438,8 +1423,6 @@ task automatic run_SA_USB_JITTER();
     for (ch = 0; ch < 4; ch++) if (MASK[ch]) armed_legs++;
 
     // ── Bring-up as the tool did it ───────────────────────────────────────────
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, {12'h0, MASK});
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     for (ch = 0; ch < 4; ch++) begin
         if (!MASK[ch]) continue;

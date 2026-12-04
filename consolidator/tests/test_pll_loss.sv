@@ -28,7 +28,7 @@ initial begin : pll_loss_test
         passed++;
         u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), 16'h0006, 0);
         u_ft600q.wait_response_frame_typed(m, f, a, d);
-        if (a !== 16'h0006 || d !== 16'h0002 || f !== 0)
+        if (a !== 16'h0006 || d !== 16'h0000 || f !== 0)
             $fatal(1, "Control path failed after PLL recovery");
         passed++;
         #20000;

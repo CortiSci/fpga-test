@@ -194,7 +194,6 @@ task automatic cv_tail_write(input integer ch,input [7:0] opcode,input [7:0] val
     cv_read(16'h0031,d);cv_check(!d[3],"tail write completed");
 endtask
 task automatic cv_tails_ready();
-    cv_write(16'h0002,15);
     for(integer ch=0;ch<4;ch++) begin
         cv_tail_write(ch,8'h01,8'h11);
         cv_tail_write(ch,8'h06,8'h01);
@@ -242,14 +241,14 @@ task automatic cv_registers();
     for(integer p=0;p<4;p++) begin
         case(p) 0:pattern=0;1:pattern=16'hffff;2:pattern=16'haaaa;3:pattern=16'h5555;endcase
         cv_write(4,pattern);cv_expect(4,pattern);cv_write(5,~pattern);cv_expect(5,~pattern);
-        cv_write(2,pattern);cv_expect(2,pattern&15);
+        cv_write(2,pattern);cv_expect(2,0); // removed leg enable address
         cv_write(3,pattern);cv_expect(3,pattern&1);
         cv_check(dut_con.LEDn_0===~pattern[0],"active-low LED");
         daisy_input_tb=pattern[1];cv_write(16'h10,pattern);cv_expect(16'h10,pattern&3);
         cv_check(dut_con.DaisyChain_output0===pattern[0],"daisy output");
         cv_write(16'h30,pattern);cv_expect(16'h30,pattern);
         cv_write(16'h32,pattern);cv_expect(16'h32,pattern);
-        cv_write(16'h33,~pattern);cv_expect(16'h33,~pattern);
+        cv_write(16'h33,~pattern);cv_expect(16'h33,(~pattern)&16'hff00);
         cv_write(16'h60,pattern);cv_expect(16'h60,0); // removed tail command speed address
     end
     // The FT600 GPIO and spare-leg registers are removed: writes do nothing,
@@ -260,9 +259,10 @@ task automatic cv_registers();
         #100;cv_check(usb_gpio===value[1:0],"GPIO pads follow the external driver: the FPGA does not drive them");
         cv_expect(16'h11,0);cv_expect(16'h12,0);
     end
-    gpio_drive_enable=0;cv_write(2,0);
+    gpio_drive_enable=0;
     for(integer ch=0;ch<4;ch++) begin
-        cv_write(16'h100+16*ch,3);cv_expect(16'h100+16*ch,1);
+        cv_write(16'h100+16*ch,3);cv_expect(16'h100+16*ch,0);
+        cv_check(dut_con.ch_run==0,"a per-leg address does not run a leg");
         cv_check(dut_con.ch_local_rst==0,"local-reset strobe clears");
         cv_expect(16'h101+16*ch,1);cv_expect(16'h102+16*ch,0);
         cv_write(16'h100+16*ch,0);cv_expect(16'h100+16*ch,0);
@@ -275,7 +275,7 @@ task automatic cv_registers();
     for(integer a=16'h34;a<=16'h36;a++) cv_expect(a,0);
     cv_expect(16'h5c,0);
     cv_read(16'h55,d);cv_check(d[15:13]==0,"timestamp high reserved bits");
-    cv_read(16'h58,d);cv_check(d[15:4]==0,"fault register reserved bits");
+    cv_read(16'h58,d);cv_check(d[15:2]==0,"transmit queue status reserved bits");
     cv_read(16'h5f,d);cv_check(d[7:6]==0,"USB status reserved bits");
     cv_write(16'hffff,16'hdead);cv_expect(16'hffff,0);cv_expect(4,16'h5555);
 endtask
@@ -366,7 +366,7 @@ task automatic cv_config();
     reg [15:0] d;
     for(integer running=0;running<2;running++) begin
         for(integer ch=0;ch<4;ch++) begin
-            cv_write(2,1<<ch);cv_write(16'h140,running ? 1<<ch:0);
+            cv_write(16'h140,running ? 1<<ch:0);
             for(integer mode=0;mode<2;mode++) for(integer n=0;n<8;n++) begin
                 // Harmless read-only ping opcode; transport direction still varies.
                 cv_write(16'h30,16'haa00);
@@ -391,12 +391,12 @@ task automatic cv_config();
     end
     begin
         for(integer ch=0;ch<4;ch++) begin
-            cv_write(2,1<<ch);cv_write(16'h30,16'haa00);cv_write(16'h31,16'h68|ch);#80000;
+            cv_write(16'h30,16'haa00);cv_write(16'h31,16'h68|ch);#80000;
             cv_read(16'h35,d);cv_check(d[15:8]==8'h55,"ping on each leg");
         end
     end
-    cv_read(6,d);cv_check(cv_fault_bits[4],"rejection delivered as USB fault bit 4");
-    cv_write(2,15);cv_write(16'h140,0);
+    cv_read(6,d);cv_check(cv_fault_bits[3],"rejection delivered as USB fault bit 3");
+    cv_write(16'h140,0);
     for(integer pattern=0;pattern<4;pattern++) begin
         reg [15:0] value;
         case(pattern) 0:value=16'hffff;1:value=16'haaaa;2:value=16'h5555;3:value=0;endcase

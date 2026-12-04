@@ -35,11 +35,11 @@ task automatic cv_fault_command_boundary();
     cv_reset(0);cv_start();cv_frame(0);cv_frame(1);
     before_hits=cv_fault_rx_boundaries;
     wait(dut_con.engine.state==dut_con.engine.S_DATA_WR && dut_con.engine.tick_cnt==100);
-    u_ft600q.send_command_frame(CMD_MAGIC,flags_rd(),6,0);
+    u_ft600q.send_command_frame(CMD_MAGIC,flags_rd(),5,0);
     wait(dut_con.cmd_dec.state==dut_con.cmd_dec.ST_TX_WAIT && dut_con.framer_busy);
     faultn_tb=0;repeat(8) @(posedge dut_con.clk_48m);
     u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),4,16'hb453);
-    cv_response(flags_rd(),6,d);cv_check(d==2,"first response survives queued command/fault overlap");
+    cv_response(flags_rd(),5,d);cv_check(d==16'hedfe,"first response survives queued command/fault overlap");
     cv_response(flags_wr(),4,d);cv_check(d==16'hb453,"queued command executes exactly once");
     cv_expect(4,16'hb453);
     cv_check(cv_fault_rx_boundaries>before_hits,"pending fault overlaps valid RX at command boundary");
@@ -91,10 +91,10 @@ task automatic cv_resets();
             wait(dut_con.cmd_dec.state==state_index);
             cv_reset(state_index[0]);
         end
-        cv_expect(4,16'hcefa);cv_expect(6,2);
+        cv_expect(4,16'hcefa);cv_expect(6,0);
         cv_check(u_ft600q.ctrl_wr_ptr==u_ft600q.ctrl_rd_ptr,"no stale response after reset");
     end
-    cv_write(2,1);cv_write(16'h30,16'haa00);
+    cv_write(16'h30,16'haa00);
     u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),16'h31,16'h68);
     wait(dut_con.cfg_ctrl.state==1);cv_reset(1);
     cv_check(!dut_con.cfg_busy_w,"reset aborts pending configuration");
@@ -114,7 +114,7 @@ task automatic cv_resets();
         cv_start();cv_frame(0);cv_frame(1);
         cv_write(16'h140,0);cv_host_reset();
         cv_check(dut_con.engine.state==0,"host reset leaves engine idle");
-        cv_expect(2,0);
+        cv_expect(16'h140,0);
         cv_start();cv_frame(0);cv_frame(1);
         cv_reset(0);
     end
@@ -250,7 +250,7 @@ task automatic cv_links();
         end
     end
     begin reg [15:0] d;cv_read(6,d);end
-    cv_check(cv_fault_bits[5] && cv_parity_count>=8,"USB parity summary accounts for injected errors");
+    cv_check(cv_fault_bits[4] && cv_parity_count>=8,"USB parity summary accounts for injected errors");
     cv_check(dut_con.ch_buf_ovf==0,"pull grant prevents FIFO overflow");
     // A faulty source may ignore grants. Emulate the MISO endpoints from
     // the epoch start, avoiding an unrelated mid-bit clock-cut experiment.
@@ -360,7 +360,7 @@ task automatic cv_usb_pressure();
         cv_expect(4,16'hb170+split);
     end
     // A dangling single byte must not poison the next connection's command.
-    u_ft600q.send_beat(16'hee55,1);#1000;cv_reset(0);cv_expect(6,2);
+    u_ft600q.send_beat(16'hee55,1);#1000;cv_reset(0);cv_expect(6,0);
     u_ft600q.set_rxf_packet_gap(0,0);
     cv_start();cv_frame(0);cv_frame(1);
     stalls_before=cv_rx_stalls;
@@ -420,7 +420,7 @@ task automatic cv_fault_overlap();
     u_ft600q.set_txe_backpressure(1);
     u_ft600q.send_word(6);u_ft600q.send_word(0);#10000;
     cv_check(!dut_con.fault_latch,"queued fault snapshot clears inactive latch");
-    u_ft600q.set_txe_backpressure(0);cv_response(flags_rd(),6,d);cv_expect(6,2);
+    u_ft600q.set_txe_backpressure(0);cv_response(flags_rd(),6,d);cv_expect(6,0);
     cv_check(cv_fault_bits[0],"isolator fault delivered over USB");
     // Active faults win over acknowledgement. A later edge gets its own report.
     faults_before=cv_faults;faultn_tb=0;#10000;
@@ -437,8 +437,8 @@ task automatic cv_fault_overlap();
     u_ft600q.send_word(16'h30);u_ft600q.send_word(16'h0300);cv_response(flags_wr(),16'h30,d);
     u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),16'h31,16'h004c);
     wait(dut_con.cfg_spi_collision_w);faultn_tb=0;#300;faultn_tb=1;
-    cv_response(flags_wr(),16'h31,d);cv_expect(6,2);
-    cv_check((cv_fault_bits&16'h11)==16'h11,"overlapping system/rejection events preserved");
+    cv_response(flags_wr(),16'h31,d);cv_expect(6,0);
+    cv_check((cv_fault_bits&16'h09)==16'h09,"overlapping system/rejection events preserved");
     for(integer bite=0;bite<2;bite++) begin
         cv_fault_bits=0;
         cv_write(16'h52,1);
@@ -451,7 +451,7 @@ task automatic cv_fault_overlap();
         u_ft600q.ctrl_wr_ptr=0;u_ft600q.ctrl_rd_ptr=0;
         u_ft600q.telem_wr_ptr=0;u_ft600q.telem_rd_ptr=0;u_ft600q.tx_rd_ptr=0;
         @(posedge usb_reset_n);wait(dut_con.rst_n);#2000;
-        cv_expect(6,2);cv_check(cv_fault_bits[3],"watchdog cause survives its reset");
+        cv_expect(6,0);cv_check(cv_fault_bits[2],"watchdog cause survives its reset");
         cv_check(dut_con.wd_rst_clr_tog==!bite[0],"watchdog ACK toggle exercises both directions");
         #1000;cv_check(!dut_con.wd_rst_occurred,"watchdog cause acknowledged across CDC");
     end

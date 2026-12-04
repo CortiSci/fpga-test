@@ -110,8 +110,6 @@ task automatic run_SA_ACED();
     // interleaves four channel slots per round: a channel that is not enabled
     // contributes zero-fill BY DESIGN.  Enabling only ch0 (as this test
     // originally did) fails 3/4 of the payload against its own expectation.
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h000F);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
 
     #200;
 
@@ -462,8 +460,6 @@ task automatic run_SA_ACED();
              dut_con.cmd_dec.state, dut_con.engine.state, dut_con.framer_busy,
              dut_con.ch_run, dut_con.ctrl_tx_valid, dut_con.cdc_tx_empty);
     tb_top.u_ft600q.wait_telemetry_frame_v3_typed(hdr);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h0000);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
 `else
     deferred_stop_streaming();

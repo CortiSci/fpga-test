@@ -3,18 +3,16 @@
 task automatic cv_fault_stop();
     reg [15:0] d;
     // A held fault prevents starting; release does not start by itself.
-    cv_write(2,15);
     faultn_tb=0;repeat(8) @(posedge dut_con.clk_48m);#1;
     cv_write(16'h140,15);
     cv_expect(16'h140,0);
     cv_check(!dut_con.any_run,"held fault prevents starting idle acquisition");
-    cv_expect(2,15);
-    cv_read(16'h58,d);cv_check(d[1:0]==3,"fault status remains available");
+    cv_read(1,d);cv_check(d[1:0]==3,"fault status remains available");
     faultn_tb=1;repeat(8) @(posedge dut_con.clk_48m);#1;
     cv_expect(16'h140,0);
     cv_reset(0);
     // A fault may arrive while an ordinary tail command is in flight.
-    cv_write(2,1);cv_write(16'h30,16'haa00);
+    cv_write(16'h30,16'haa00);
     u_ft600q.send_command_frame(CMD_MAGIC,flags_wr(),16'h31,16'h68);
     wait(dut_con.cfg_ctrl.state==1);faultn_tb=0;
     cv_response(flags_wr(),16'h31,d);#80000;

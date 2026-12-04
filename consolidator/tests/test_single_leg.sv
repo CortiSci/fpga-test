@@ -29,8 +29,6 @@ task automatic run_SA_SINGLE_LEG_ACED();
     tb_top.tail_ch[0].active_tail.asic_model.constant_val = EXPECTED;
     tb_top.tail_ch[0].active_tail.asic_model.data_mode    = MODE_CONSTANT;
 
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h0001);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     single_leg_tail_write(8'h01, 8'h11); // RO_RSTn + MCLK_EN
     single_leg_tail_write(8'h02, 8'h01); // Tail normal telemetry
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_ACQ_ALL_RUN, 16'h0001);

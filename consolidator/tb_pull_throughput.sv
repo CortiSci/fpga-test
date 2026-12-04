@@ -59,9 +59,9 @@ module tb_pull_throughput;
     end endgenerate
     wire req,tick_valid;
     wire [15:0] td0,td1,td2,td3;
-    wire [3:0] undf,fill;
+    wire [3:0] undf;
     leg_quad_fifo fifo(clk,rst_n,start,data[0],data[1],data[2],data[3],valid,
-        req,td0,td1,td2,td3,tick_valid,undf,fill,full,empty,ovf,counts,overflow,4'b0,mask,flush);
+        req,td0,td1,td2,td3,tick_valid,undf,full,empty,ovf,counts,overflow,4'b0,mask,flush);
     wire ci,cv,cl,cdone,txvalid;
     wire [15:0] cdata,txdata;
     wire [31:0] crc;
@@ -69,7 +69,7 @@ module tb_pull_throughput;
         .frame_done(done),.clk(clk),.rst_n(rst_n),.telem_start(start),
         .run_any(1'b1),.ext_frame_cnt(timestamp),.frame_aligned(epoch),
         .tick_req(req),.tick_data_0(td0),.tick_data_1(td1),.tick_data_2(td2),.tick_data_3(td3),
-        .tick_valid(tick_valid),.tick_undf(undf),.fill_ge4(fill),.leg_anchored(anchored),
+        .tick_valid(tick_valid),.tick_undf(undf),.leg_anchored(anchored),
         .leg_empty(empty),.legs_armed(run_mask),.rd_mask(mask),.leg_resync(resync),
         .crc_init(ci),.crc_valid(cv),.crc_last(cl),.crc_data(cdata),.crc_result(crc),
         .crc_result_valid(cdone),.telem_tx_data(txdata),.telem_tx_valid(txvalid),

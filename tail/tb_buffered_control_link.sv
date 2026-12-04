@@ -5,8 +5,8 @@ module tb_buffered_control_link;
     wire [4:0] controls;
     integer passes=0;
     always #24.437927664 clk=~clk;
-    localparam MODE=2, CAPABILITIES=255;
-    tail_asic_transaction #(.CONTROL_REGISTERS(1),.CURRENT_SENSE(1)) spi (
+    localparam MODE=2;
+    tail_asic_transaction #(.CONTROL_REGISTERS(1),.CURRENT_SENSE(1),.BUILD_HASH(32'hc0de1234)) spi (
         .clk(clk),.rst_n(rst),.fault(fault),.blocked(1'b0),.sclk(sclk),.ss_n(ss),.mosi(mosi),
         .current_status(8'b0),.current_result(8'b0),.asic_miso(1'b0),.response(miso),.controls(controls),.control_toggle(ct),
         .command_toggle(pet),.clear_toggle(clear));
@@ -33,7 +33,7 @@ module tb_buffered_control_link;
     endtask
     initial begin
         rst=1;#1;rst=0;#1;ss=1;#10; repeat(3) @(negedge clk);rst=1;
-        command(7,0);check(response==CAPABILITIES,"discover buffered capture, independent controls and watchdog");
+        command(7,0);check(response==8'hc0,"build identifier readable over the control link");
         command(1,8'h1f);check(ro && mclk && test_sig && !shdn && led,"atomic control write");
         command(1,8'h15);check(ro && mclk && test_sig && shdn && !led,"test enabled without amplifier");
         command(1,8'h19);check(ro && mclk && !test_sig && !shdn,"amplifier enabled without test");

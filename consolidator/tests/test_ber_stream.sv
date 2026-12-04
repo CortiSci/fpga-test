@@ -98,8 +98,6 @@ task automatic run_BER_STREAM();
     $display("[BER-S] BER Test over the acquisition stream: four tails in self-test, every delivered word compared with the counter");
 
     // ---- stream bring-up, as startSelfTestStream() ----------------------------
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_SPI_EN_MASK, 16'h000F);
-    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     #200;
     for (int ch = 0; ch < 4; ch++) begin
 `ifdef ICARUS
