@@ -37,7 +37,7 @@ module tb_buffered_control_link;
         command(1,8'h1f);check(ro && mclk && test_sig && !shdn && led,"atomic control write");
         command(1,8'h15);check(ro && mclk && test_sig && shdn && !led,"test enabled without amplifier");
         command(1,8'h19);check(ro && mclk && !test_sig && !shdn,"amplifier enabled without test");
-        repeat(1843220) @(negedge clk);
+        repeat(16777236) @(negedge clk);
         check(fault && !ro && !mclk && !test_sig && shdn,"SPI clock loss reaches safe state");
         command(8,0);check(response==1,"sticky watchdog status readable");
         command(1,8'h1f);check(fault && !ro,"control write cannot bypass fault");
@@ -47,5 +47,5 @@ module tb_buffered_control_link;
         $display("RESULTS: %0d passed, 0 failed",passes);
         $display("STATUS: PASS");$finish;
     end
-    initial begin #100000000; $fatal(1,"timeout");end
+    initial begin #1000000000; $fatal(1,"timeout");end
 endmodule

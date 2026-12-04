@@ -11,12 +11,12 @@ module tb_buffered_watchdog;
     initial begin
       repeat(2) @(negedge clk); rst_n=1; wr=1;
       @(negedge clk); wr=0;
-      repeat(1843199) @(negedge clk);
+      repeat(16777215) @(negedge clk);
       if(fault || controls!=31) $fatal(1,"early production watchdog expiry");
       @(negedge clk);
-      if(!fault || controls!=0) $fatal(1,"production watchdog not safe at 90ms cycles");
+      if(!fault || controls!=0) $fatal(1,"production watchdog not safe at its 819 ms count");
       $display("RESULTS: 2 passed, 0 failed");
       $display("STATUS: PASS"); $finish;
     end
-    initial begin #100000000; $fatal(1,"timeout"); end
+    initial begin #1000000000; $fatal(1,"timeout"); end
 endmodule

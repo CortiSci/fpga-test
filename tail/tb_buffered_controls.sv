@@ -5,7 +5,7 @@ module tb_buffered_controls;
     wire [4:0] active;
     wire fault, ro, led, test_en, shdn, mclk;
     integer passes=0;
-    localparam integer WD=1843200;
+    localparam integer WD=16777216;
     always #24.437927664 clk=~clk;
     tail_local_controls dut
       (clk,rst_n,wr,controls,pet,clear,active,fault,ro,led,test_en,shdn,mclk);
@@ -41,5 +41,5 @@ module tb_buffered_controls;
       $display("RESULTS: %0d passed, 0 failed",passes);
       $display("STATUS: PASS"); $finish;
     end
-    initial begin #200000000; $fatal(1,"timeout"); end
+    initial begin #2000000000; $fatal(1,"timeout"); end
 endmodule

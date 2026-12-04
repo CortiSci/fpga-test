@@ -43,12 +43,12 @@ module tb_clock_bootstrap;
       read_word();check(received[15:1]==15'h2d6b,"pull header");
       read_word();check(received[9:0]==0,"counter starts at complete bank boundary");
       for(integer k=1;k<32;k++) begin read_word();check(received[9:0]==k,"counter increments without gaps");end
-      sclk=0;mosi=0;#92000000;
+      sclk=0;mosi=0;#825000000;
       check(!enabled && !ro && shdn && dut.watchdog_fault,"watchdog shuts down clock and outputs");
       command(9,8'ha5);check(!dut.watchdog_fault && !enabled,"clear works with board clock off");
       command(1,8'h11);check(enabled && ro,"explicit restart works after watchdog");
       $display("RESULTS: %0d passed, 0 failed",passes);$display("STATUS: PASS");$finish;
     end
-    initial begin #100000000;$fatal(1,"timeout");end
+    initial begin #1000000000;$fatal(1,"timeout");end
 endmodule
 

@@ -78,7 +78,7 @@ module tb_impedance_startup;
         completed();
         // Contrast the independent watchdog: its timeout is explicit status 08,
         // not endless status 01. Use the production deadline, without defparam.
-        #95_000_000;
+        #825_000_000;
         read(8'h08,0); check(rx===1,"unserviced watchdog is observable separately");
         read(8'h0b,0); check(rx[3] && !rx[0],"watchdog abort is not reported as pending");
         check(!enabled && !ro && shdn,"watchdog removes clock and holds safe outputs");
@@ -92,5 +92,5 @@ module tb_impedance_startup;
         $display("RESULTS: %0d passed, 0 failed",passes);
         $display("STATUS: PASS"); $finish;
     end
-    initial begin #400_000_000; $fatal(1,"bench deadline"); end
+    initial begin #1_300_000_000; $fatal(1,"bench deadline"); end
 endmodule
