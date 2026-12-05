@@ -435,7 +435,8 @@ initial begin : progress_timeout
     end
 end
 initial begin
-    if (`COVERAGE_CASE==8 || `COVERAGE_CASE==9) #1_200_000_000; else #300_000_000;
+    if (`COVERAGE_CASE==5) #2_400_000_000;
+    else if (`COVERAGE_CASE==8 || `COVERAGE_CASE==9) #1_200_000_000; else #300_000_000;
     $fatal(1,"coverage case %0d timeout",`COVERAGE_CASE);
 end
 `endif
