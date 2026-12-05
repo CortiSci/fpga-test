@@ -13,7 +13,7 @@ module tb_buffered_control_link;
     tail_control_bridge bridge (
         .clk(clk),.rst_n(rst),.spi_controls(controls),.control_toggle(ct),
         .command_toggle(pet),.word_toggle(1'b0),.clear_toggle(clear),
-        .ro_rst_n(ro),.led_n(led),.test_enable(test_sig),.amp_shdn(shdn),
+        .ro_rst_n(ro),.led(led),.test_enable(test_sig),.amp_shdn(shdn),
         .mclk_enable(mclk),.watchdog_fault(fault)
     );
     task check(input bit ok,input string name);
@@ -38,7 +38,7 @@ module tb_buffered_control_link;
         command(1,8'h15);check(ro && mclk && test_sig && shdn && !led,"test enabled without amplifier");
         command(1,8'h19);check(ro && mclk && !test_sig && !shdn,"amplifier enabled without test");
         repeat(16777236) @(negedge clk);
-        check(fault && !ro && !mclk && !test_sig && shdn,"SPI clock loss reaches safe state");
+        check(fault && !ro && !mclk && !test_sig && shdn && !led,"SPI clock loss reaches safe state");
         command(8,0);check(response==1,"sticky watchdog status readable");
         command(1,8'h1f);check(fault && !ro,"control write cannot bypass fault");
         command(9,8'h00);check(fault,"invalid clear key rejected");

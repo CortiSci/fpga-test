@@ -243,7 +243,7 @@ task automatic cv_registers();
         cv_write(4,pattern);cv_expect(4,pattern);cv_write(5,~pattern);cv_expect(5,~pattern);
         cv_write(2,pattern);cv_expect(2,0); // removed leg enable address
         cv_write(3,pattern);cv_expect(3,pattern&1);
-        cv_check(dut_con.LEDn_0===~pattern[0],"active-low LED");
+        cv_check(dut_con.LEDn_0===pattern[0],"LED pin follows the register");
         daisy_input_tb=pattern[1];cv_write(16'h10,pattern);cv_expect(16'h10,pattern&3);
         cv_check(dut_con.DaisyChain_output0===pattern[0],"daisy output");
         cv_write(16'h30,pattern);cv_expect(16'h30,pattern);

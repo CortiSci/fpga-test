@@ -92,7 +92,7 @@ module tb_netlist;
             command(16'h0001,16'h0004,16'h0001<<i);
             read_expected(16'h0004,16'h0001<<i);
             command(16'h0001,16'h0003,i[0]);
-            if(led!==!i[0]) $fatal(1,"LED polarity/readout");
+            if(led!==i[0]) $fatal(1,"LED polarity/readout");
         end
         host.set_txe_backpressure(1);
         host.send_command_frame(16'hAA55,16'h0000,16'h0004,0);
