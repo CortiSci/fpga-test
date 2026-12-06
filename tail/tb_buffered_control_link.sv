@@ -6,7 +6,7 @@ module tb_buffered_control_link;
     integer passes=0;
     always #24.437927664 clk=~clk;
     localparam MODE=2;
-    tail_asic_transaction #(.CONTROL_REGISTERS(1),.CURRENT_SENSE(1),.BUILD_HASH(32'hc0de1234)) spi (
+    tail_asic_transaction #(.BUILD_HASH(32'hc0de1234)) spi (
         .clk(clk),.rst_n(rst),.fault(fault),.blocked(1'b0),.sclk(sclk),.ss_n(ss),.mosi(mosi),
         .current_status(8'b0),.current_result(8'b0),.asic_miso(1'b0),.response(miso),.controls(controls),.control_toggle(ct),
         .command_toggle(pet),.clear_toggle(clear));

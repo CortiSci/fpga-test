@@ -2,11 +2,11 @@
 module tb_pull_boundaries;
 reg clk=0;always #10 clk=~clk;
 reg reset=0,run=0,hold=0,resync=0,finish=0,miso=1;
-wire mosi,ss,valid,raw,parity,gap,known,flush;
+wire mosi,ss,valid,parity,gap,known,flush;
 wire [15:0] data;
 spi_ch_pull dut(.sclk(clk),.rst_n(reset),.miso_in(miso),.run(run),.cfg_hold(hold),
  .resync_req(resync),.frame_done(finish),.fifo_count(5'd0),.mosi_out(mosi),.ss_n_out(ss),
- .word_data(data),.word_valid(valid),.raw_word_done(raw),.par_err_flag(parity),
+ .word_data(data),.word_valid(valid),.par_err_flag(parity),
  .source_gap(gap),.phase_known(known),.anchor_flush(flush));
 integer checks=0;
 task check(input bit ok,input string why);

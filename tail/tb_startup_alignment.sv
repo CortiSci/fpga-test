@@ -22,19 +22,18 @@ module tb_startup_alignment;
         if(position==0) sweep++;
     end
     wire release_frame, reset_epoch, toggle;
-    wire [31:0] drops;
-    tail_asic_transaction #(.CONTROL_REGISTERS(1),.CURRENT_SENSE(1)) commands(
+    tail_asic_transaction commands(
         .clk(tailclk),.rst_n(rst_n),.fault(1'b0),.blocked(1'b1),
         .sclk(tailclk),.ss_n(tailss),.mosi(tailmosi),.asic_miso(1'b0),
         .release_frame(release_frame),.reset_epoch(reset_epoch),
         .current_status(8'b0),.current_result(8'b0));
     asic_pull_tx tail(roclk,rst_n,data,frame,tailclk,1'b1,1'b0,1'b0,
-        tailmosi,tailss,pre,drops,toggle,release_frame,reset_epoch);
+        tailmosi,tailss,pre,toggle,release_frame,reset_epoch);
     wire [15:0] word;
-    wire valid,raw,err,gap,anchored,flush,unused_clk,unused_miso;
+    wire valid,err,gap,anchored,flush,unused_clk,unused_miso;
     reg done=0;
     spi_ch_pull reader(clk,rst_n,miso,run,1'b0,1'b0,done,5'd0,
-        unused_clk,mosi,ss,word,valid,raw,err,gap,anchored,flush,unused_miso);
+        unused_clk,mosi,ss,word,valid,err,gap,anchored,flush,unused_miso);
     integer received=0, completed=0, bank_id=0, passes=0, epoch=0;
     always @(negedge clk) begin
         done=0;

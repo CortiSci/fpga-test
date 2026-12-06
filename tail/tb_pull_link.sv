@@ -21,14 +21,14 @@ module tb_pull_link;
         srcword=(srcword+1)%1024;
         if (srcword==0) srcframe++;
     end
-    wire [31:0] drops;
+    wire [31:0] drops = tail.capture.sweeps.dropped_sweeps;
     wire toggle, release_frame, reset_epoch;
-    tail_asic_transaction #(.CONTROL_REGISTERS(1),.CURRENT_SENSE(1)) commands(
+    tail_asic_transaction commands(
         .clk(tailclk),.rst_n(rst_n),.fault(1'b0),.blocked(1'b1),
         .sclk(tailclk),.ss_n(tailss),.mosi(tailmosi),.asic_miso(1'b0),
         .current_status(8'b0),.current_result(8'b0),.release_frame(release_frame),.reset_epoch(reset_epoch));
     asic_pull_tx tail(roclk,rst_n,data,frame,tailclk,1'b1,1'b0,1'b0,
-                      tailmosi,tailss,pre,drops,toggle,release_frame || early_release,reset_epoch);
+                      tailmosi,tailss,pre,toggle,release_frame || early_release,reset_epoch);
     reg injected=0;
     always @(posedge tailclk) begin
         miso_ff<=pre;
@@ -39,9 +39,9 @@ module tb_pull_link;
     reg [4:0] count=0;
     reg done=0;
     wire [15:0] word;
-    wire valid,raw,err,gap,anchored,flush,unused_clk,unused_miso;
+    wire valid,err,gap,anchored,flush,unused_clk,unused_miso;
     spi_ch_pull reader(clk,rst_n,miso,run,cfg_hold,1'b0,done,count,
-        unused_clk,mosi,ss,word,valid,raw,err,gap,anchored,flush,unused_miso);
+        unused_clk,mosi,ss,word,valid,err,gap,anchored,flush,unused_miso);
     integer received=0, completed=0, errors=0, gaps=0, passes=0;
     integer bank_id=0, next_count;
     reg gap_seen=0;

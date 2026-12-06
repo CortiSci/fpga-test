@@ -229,17 +229,6 @@ task automatic run_CU04();
     logic [15:0] m,f,a,d;
     integer polls;
 
-`ifdef CONSOLIDATOR_OMIT_IDENTITY
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC,flags_rd(),16'h0062,0);
-    tb_top.u_ft600q.wait_response_frame_typed(m,f,a,d);
-    if(d!==4) $fatal(1,"[CU-04] unavailable identity must return error, not valid/busy: %h",d);
-    for(integer word_index=0;word_index<52;word_index++) begin
-        tb_top.u_ft600q.send_command_frame(CMD_MAGIC,flags_rd(),16'h0200+16'(word_index),0);
-        tb_top.u_ft600q.wait_response_frame_typed(m,f,a,d);
-        if(d!==0) $fatal(1,"[CU-04] unavailable identity returned data: %h",d);
-    end
-    $display("[CU-04] PASS unavailable identity reports immediate error and no data");
-`else
     polls=0;
     do begin
         #10000;
@@ -253,7 +242,6 @@ task automatic run_CU04();
         if(^d===1'bx) $fatal(1,"[CU-04] identity contains X");
     end
     $display("[CU-04] PASS whole identity read at fixed words");
-`endif
 endtask
 
 // CV-01: FW_VERSION must read 0x0000

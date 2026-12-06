@@ -32,7 +32,7 @@ generate for(cv_g=0;cv_g<4;cv_g++) begin: coverage_observe
     assign cv_link_bit[cv_g]=dut_con.ch_gen[cv_g].strm.bit_count;
     assign cv_link_header[cv_g]=dut_con.ch_gen[cv_g].strm.header;
     assign cv_link_wait[cv_g]=cv_link_state[cv_g]==1;
-    assign cv_tail_end[cv_g]=tail_ch[cv_g].dut_tail.pulled_capture.u_stream_tx.state==5;
+    assign cv_tail_end[cv_g]=tail_ch[cv_g].dut_tail.u_stream_tx.state==5;
     reg [2:0] previous_state;
     initial begin cv_events[cv_g]=0;cv_bad_headers[cv_g]=0;cv_resyncs[cv_g]=0;cv_gap_stops[cv_g]=0;cv_release_states[cv_g]=0;end
     always @(posedge dut_con.clk_48m) begin
@@ -240,7 +240,7 @@ task automatic cv_registers();
     cv_pin_cdc();
     for(integer p=0;p<4;p++) begin
         case(p) 0:pattern=0;1:pattern=16'hffff;2:pattern=16'haaaa;3:pattern=16'h5555;endcase
-        cv_write(4,pattern);cv_expect(4,pattern);cv_write(5,~pattern);cv_expect(5,~pattern);
+        cv_write(4,pattern);cv_expect(4,pattern);cv_write(5,~pattern);cv_expect(5,0);
         cv_write(2,pattern);cv_expect(2,0); // removed leg enable address
         cv_write(3,pattern);cv_expect(3,pattern&1);
         cv_check(dut_con.LEDn_0===pattern[0],"LED pin follows the register");

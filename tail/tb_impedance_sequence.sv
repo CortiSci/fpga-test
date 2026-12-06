@@ -10,7 +10,7 @@ module tb_impedance_sequence;
     reg [23:0] word=0;
     reg allow_partial=0;
     always @(posedge clk) if(capture) capture_cycles++;
-    tail_asic_transaction #(.CONTROL_REGISTERS(1),.CURRENT_SENSE(1)) dut(
+    tail_asic_transaction dut(
         .clk(clk),.rst_n(rst),.fault(fault),.blocked(blocked),
         .sclk(sclk),.ss_n(ss),.mosi(mosi),.asic_miso(1'b0),
         .pending(pending),.response(response),.asic_sclk(aclk),.asic_mosi(am),.asic_ss_n(cs),

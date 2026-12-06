@@ -38,7 +38,7 @@ module tb_pull_throughput;
     genvar i;
     generate for(i=0;i<4;i=i+1) begin: link
         wire ss,mosi,pre,release_frame,reset_epoch;
-        tail_asic_transaction #(.CONTROL_REGISTERS(1)) commands(
+        tail_asic_transaction commands(
             .clk(clk),.rst_n(rst_n),.fault(1'b0),.blocked(1'b1),
             .sclk(~clk),.ss_n(ss),.mosi(mosi),.asic_miso(1'b0),
             .release_frame(release_frame),.reset_epoch(reset_epoch));
@@ -47,13 +47,13 @@ module tb_pull_throughput;
             asic_pull_tx tail(.ro1_clk(roclk),.rst_n(rst_n),.ro1_sd({2'(i),source_data}),
                 .ro1_frame(source_frame),.sclk(~clk),.telem_en(1'b1),.imp_en(1'b0),
                 .lane_sel(1'b0),.mosi(mosi),.ss_n(ss),.stream_miso_pre(pre),
-                .dropped_sweeps(),.word_toggle(),.release_frame(release_frame),.reset_epoch(reset_epoch));
+                .word_toggle(),.release_frame(release_frame),.reset_epoch(reset_epoch));
             always @(negedge clk) miso<=pre;
         end
         spi_ch_pull rx(.sclk(clk),.rst_n(rst_n),.miso_in(miso),.run(run_mask[i]),
             .cfg_hold(1'b0),.resync_req(resync[i]|overflow[i]),.frame_done(done[i]),
             .fifo_count(counts[5*i+:5]),.sclk_d1(),.mosi_out(mosi),.ss_n_out(ss),
-            .word_data(data[i]),.word_valid(valid[i]),.raw_word_done(),
+            .word_data(data[i]),.word_valid(valid[i]),
             .par_err_flag(errors[i]),.source_gap(gaps[i]),.phase_known(anchored[i]),
             .anchor_flush(flush[i]),.miso_reg());
     end endgenerate

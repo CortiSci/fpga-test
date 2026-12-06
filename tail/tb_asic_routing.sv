@@ -79,10 +79,10 @@ module tb_asic_routing;
         adc(9,0);cmd('h31,0);check(rx==2,"last legal EFB offset completes");
         drdy=0;cmd('h31,0);check(rx[4],"board DRDY asserted");
         drdy=1;cmd('h31,0);check(!rx[4],"board DRDY released");
-        dut.core.local_safety.current_sense.efb.ack_block=1;
+        dut.core.current_sense.efb.ack_block=1;
         adc('h82,0);#20000;cmd('h31,0);
         check(rx[2:0]==6,"board current-sense timeout is explicit");
-        dut.core.local_safety.current_sense.efb.ack_block=0;
+        dut.core.current_sense.efb.ack_block=0;
         adc('h80,'h80);adc('h84,'h80);adc('h81,'h90);#10000;
         adc(5,0);cmd('h31,1);check(rx[7] && rx[5],"physical open I2C pads report NACK");
         adc('h81,'h40);
@@ -128,9 +128,9 @@ module tb_asic_routing;
             begin: reset_wire_phase
                 repeat(100000) begin
                     #10;sclk=1;#1;
-                    if(dut.core.pulled_capture.u_stream_tx.state==phase) begin
+                    if(dut.core.u_stream_tx.state==phase) begin
                         reached=1;#4;rst=0;#100;sclk=0;
-                        check(dut.core.pulled_capture.u_stream_tx.state==0 &&
+                        check(dut.core.u_stream_tx.state==0 &&
                               !dut.core.MCLK_EN && dut.core.REC_TEST_AMP_SHDN,
                               "external reset abandons START/PARITY and parks safe outputs");
                         disable reset_wire_phase;

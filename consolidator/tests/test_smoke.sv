@@ -23,17 +23,19 @@ task automatic run_SM02();
     $display("[SM-02] PASS (verify no X on CDC FIFO flags in waveform)");
 endtask
 
-// SM-03: scratch word write / read-back via USB (0x0005)
+// SM-03: scratch word write / read-back via USB (0x0004)
 task automatic run_SM03();
     logic [15:0] m, f, a, d;
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), 16'h0005, 16'hA5C3);
+    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), 16'h0004, 16'hA5C3);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), 16'h0005, 16'h0000);
+    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), 16'h0004, 16'h0000);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     if (d !== 16'hA5C3)
         $error("[SM-03] scratch readback 0x%04h, expected 0xA5C3", d);
     else
         $display("[SM-03] PASS (scratch = 0x%04h)", d);
+    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), 16'h0004, 16'hCEFA);
+    tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
 endtask
 
 // SM-04: DaisyChain GPIO — write GPIO_DAISY_CTRL bit0=1, verify read-back

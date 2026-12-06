@@ -129,7 +129,7 @@ module netlist_tail_source #(parameter INDEX=0)(input rst_n,mclk,sclk,ss,mosi,ou
     wire [1:0] telemetry_mode;
     wire release_frame,reset_epoch,response,stream_pre;
     wire [4:0] controls;
-    tail_asic_transaction #(.CONTROL_REGISTERS(1),.CURRENT_SENSE(1)) commands(
+    tail_asic_transaction commands(
         .clk(mclk),.rst_n(rst_n),.fault(1'b0),.blocked(1'b0),.sclk(sclk),.ss_n(ss),.mosi(mosi),.asic_miso(1'b0),
         .response(response),.controls(controls),.telemetry(telemetry_mode),
         .release_frame(release_frame),.reset_epoch(reset_epoch),.current_status(8'b0),.current_result(8'b0));

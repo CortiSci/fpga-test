@@ -10,7 +10,7 @@ module tb_asic_transaction;
     reg clock_enabled=1;
     always #24.414 clk=clock_enabled ? ~clk : 0;
     assign mi=edges<24 ? reply[23-edges] : 0;
-    tail_asic_transaction #(.CONTROL_REGISTERS(1),.CURRENT_SENSE(1)) dut(.clk(clk),.rst_n(rst),.fault(fault),.blocked(blocked),
+    tail_asic_transaction dut(.clk(clk),.rst_n(rst),.fault(fault),.blocked(blocked),
         .sclk(sclk),.ss_n(ss),.mosi(mosi),.asic_miso(mi),.selected(selected),
         .pending(pending),.response(response),.asic_sclk(aclk),.asic_mosi(am),.asic_ss_n(cs),
         .current_status(8'b0),.current_result(8'b0));
