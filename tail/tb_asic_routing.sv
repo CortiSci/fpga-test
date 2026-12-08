@@ -3,12 +3,14 @@ module tb_asic_routing;
     reg clk=0,rst=0,sclk=0,ss=0,mosi=0;
     reg drdy=1,asic_reply=1;
     tri1 scl,sda;
-    wire miso,aclk,am,cs0,cs1,test_sig;
+    wire miso,aclk,am,cs0,cs1,test_sig,ro_rstn;
+    wire [15:0] sd; // no ASIC driver: high impedance unless the pin test drives it
+    wire [20:0] asic_pins={ro_rstn,cs1,cs0,aclk,am,sd};
     integer passes=0,edges=0;
     reg [23:0] captured=0;
     always #24.414 clk=~clk;
     tail dut (
-        .RO1_SD(16'b0),.RO1_FRAME(1'b0),.RO1_CLK(clk),.RO_RSTn(),
+        .RO1_SD(sd),.RO1_FRAME(1'b0),.RO1_CLK(clk),.RO_RSTn(ro_rstn),
         .SPI_RO_MOSI(am),.SPI_RO_MISO(asic_reply),.SPI_RO_SCLK(aclk),
         .SPI_RO_SS0_B(cs0),.SPI_RO_SS1_B(cs1),
         .FPGA_SPI_MOSI(mosi),.FPGA_SPI_MISO(miso),.FPGA_SPI_SCLK(sclk),.FPGA_SPI_SS(ss),
@@ -42,6 +44,31 @@ module tb_asic_routing;
         cmd('h0b,0);check(rx==2 && !dut.core.telem_active,"configuration completion does not restart acquisition");
         cmd(2,1);check(dut.core.telem_active,"explicit start after configuration completes");
         cmd(2,0);check(!dut.core.telem_active,"stream stop still works");
+        // Pin test: static levels on all 21 ASIC pins, one pin inverted at a time.
+        check(sd===16'bz,"readout data pins are inputs outside the pin test");
+        cmd('h0f,'h80);check(rx=='h80 && asic_pins===21'h0,"pin test drives every ASIC pin low");
+        for(integer i=0;i<21;i++) begin
+            cmd('h0f,8'ha0|8'(i));
+            check(rx==(8'ha0|8'(i)) && asic_pins===(21'h1<<i),$sformatf("one high pin among lows: pin=%0d pins=%h",i,asic_pins));
+        end
+        cmd('h0f,'hc0);check(rx=='hc0 && asic_pins===21'h1fffff,"pin test drives every ASIC pin high");
+        for(integer i=0;i<21;i++) begin
+            cmd('h0f,8'he0|8'(i));
+            check(rx==(8'he0|8'(i)) && asic_pins===~(21'h1<<i),$sformatf("one low pin among highs: pin=%0d pins=%h",i,asic_pins));
+        end
+        #20;ss=0;byte_xfer('h0a);byte_xfer(0);byte_xfer('h12);byte_xfer('h34);byte_xfer('h56);ss=1;
+        cmd('h0b,0);check(rx[2] && !rx[0],"ASIC write rejected while the pin test owns the pins");
+        force dut.core.watchdog_fault=1;#1;
+        check(sd===16'bz && cs0 && cs1 && !ro_rstn && !aclk && !am,"watchdog fault releases the pin test");
+        cmd('h0f,'h80);check(rx==0 && sd===16'bz,"pin test refused while faulted");
+        release dut.core.watchdog_fault;#1;
+        cmd(9,'ha5);#1000;cmd('h0f,'hc0);check(asic_pins===21'h1fffff,"pin test restarts after the fault is cleared");
+        cmd(2,1);check(sd===16'bz && !ro_rstn && dut.core.telem_active,"stream start ends the pin test");
+        cmd('h0f,'h80);check(rx==0 && sd===16'bz,"pin test refused while streaming");
+        cmd(2,0);cmd('h0f,'hc0);cmd(9,'ha5);#1000;
+        check(sd===16'bz && cs0 && cs1 && !ro_rstn,"explicit clear ends the pin test");
+        cmd('h0f,'hc0);cmd('h0f,0);
+        check(rx==0 && sd===16'bz && cs0 && cs1 && !ro_rstn,"pin test off returns the pins to normal ownership");
         // Removed relay opcodes must never select or clock the ASIC.
         cmd(3,0);
         #10;sclk=1;#10;sclk=0;#10; // relay arm priming edge with SS high
