@@ -5,7 +5,7 @@ module tb_asic_routing;
     tri1 scl,sda;
     wire miso,aclk,am,cs0,cs1,test_sig,ro_rstn;
     wire [15:0] sd; // no ASIC driver: high impedance unless the pin test drives it
-    wire [20:0] asic_pins={ro_rstn,cs1,cs0,aclk,am,sd};
+    wire [19:0] asic_pins={cs1,cs0,aclk,am,sd};
     integer passes=0,edges=0;
     reg [23:0] captured=0;
     always #24.414 clk=~clk;
@@ -44,17 +44,17 @@ module tb_asic_routing;
         cmd('h0b,0);check(rx==2 && !dut.core.telem_active,"configuration completion does not restart acquisition");
         cmd(2,1);check(dut.core.telem_active,"explicit start after configuration completes");
         cmd(2,0);check(!dut.core.telem_active,"stream stop still works");
-        // Pin test: static levels on all 21 ASIC pins, one pin inverted at a time.
+        // Pin test: static levels on 20 ASIC pins, one pin inverted at a time. RO_RSTn keeps its control.
         check(sd===16'bz,"readout data pins are inputs outside the pin test");
-        cmd('h0f,'h80);check(rx=='h80 && asic_pins===21'h0,"pin test drives every ASIC pin low");
-        for(integer i=0;i<21;i++) begin
+        cmd('h0f,'h80);check(rx=='h80 && asic_pins===20'h0 && !ro_rstn,"pin test drives every ASIC pin low");
+        for(integer i=0;i<20;i++) begin
             cmd('h0f,8'ha0|8'(i));
-            check(rx==(8'ha0|8'(i)) && asic_pins===(21'h1<<i),$sformatf("one high pin among lows: pin=%0d pins=%h",i,asic_pins));
+            check(rx==(8'ha0|8'(i)) && asic_pins===(20'h1<<i) && !ro_rstn,$sformatf("one high pin among lows: pin=%0d pins=%h",i,asic_pins));
         end
-        cmd('h0f,'hc0);check(rx=='hc0 && asic_pins===21'h1fffff,"pin test drives every ASIC pin high");
-        for(integer i=0;i<21;i++) begin
+        cmd('h0f,'hc0);check(rx=='hc0 && asic_pins===20'hfffff && !ro_rstn,"pin test drives every ASIC pin high and leaves reset asserted");
+        for(integer i=0;i<20;i++) begin
             cmd('h0f,8'he0|8'(i));
-            check(rx==(8'he0|8'(i)) && asic_pins===~(21'h1<<i),$sformatf("one low pin among highs: pin=%0d pins=%h",i,asic_pins));
+            check(rx==(8'he0|8'(i)) && asic_pins===~(20'h1<<i) && !ro_rstn,$sformatf("one low pin among highs: pin=%0d pins=%h",i,asic_pins));
         end
         #20;ss=0;byte_xfer('h0a);byte_xfer(0);byte_xfer('h12);byte_xfer('h34);byte_xfer('h56);ss=1;
         cmd('h0b,0);check(rx[2] && !rx[0],"ASIC write rejected while the pin test owns the pins");
@@ -62,7 +62,7 @@ module tb_asic_routing;
         check(sd===16'bz && cs0 && cs1 && !ro_rstn && !aclk && !am,"watchdog fault releases the pin test");
         cmd('h0f,'h80);check(rx==0 && sd===16'bz,"pin test refused while faulted");
         release dut.core.watchdog_fault;#1;
-        cmd(9,'ha5);#1000;cmd('h0f,'hc0);check(asic_pins===21'h1fffff,"pin test restarts after the fault is cleared");
+        cmd(9,'ha5);#1000;cmd('h0f,'hc0);check(asic_pins===20'hfffff,"pin test restarts after the fault is cleared");
         cmd(2,1);check(sd===16'bz && !ro_rstn && dut.core.telem_active,"stream start ends the pin test");
         cmd('h0f,'h80);check(rx==0 && sd===16'bz,"pin test refused while streaming");
         cmd(2,0);cmd('h0f,'hc0);cmd(9,'ha5);#1000;
