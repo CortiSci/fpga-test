@@ -63,18 +63,18 @@ task automatic run_WD_BITE();
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), REG_TOKEN_HI, 16'h1234);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), 16'h0003, 16'h0000);   // LED off (reset value is on)
+    tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), 16'h0003, 16'h0001);   // LED on (reset value is off)
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_wr(), 16'h0052, 16'h0001);   // last pet
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), 16'h0003, 16'h0);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    if (d[0] !== 1'b0) begin n_fail++; $display("[WD-03] FAIL LED before bite = 0x%04h (expected 0)", d); end
+    if (d[0] !== 1'b1) begin n_fail++; $display("[WD-03] FAIL LED before bite = 0x%04h (expected 1)", d); end
     else n_pass++;
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), REG_TOKEN_HI, 16'h0);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
     if (d !== 16'h1234) begin n_fail++; $display("[WD-03] FAIL TOKEN_HI before bite = 0x%04h (expected 0x1234)", d); end
-    else begin n_pass++; $display("[WD-03] PASS state set: scratch=0x1234, LED off; pets now stop  t=%0t", $time); end
+    else begin n_pass++; $display("[WD-03] PASS state set: scratch=0x1234, LED on; pets now stop  t=%0t", $time); end
 
     // ── WD-04 no pets: the bite must reset the fabric and report itself ──────
     #BITE_WAIT;
@@ -93,7 +93,7 @@ task automatic run_WD_BITE();
     else begin n_pass++; $display("[WD-04] PASS TOKEN_HI back at its reset value 0xCEFA"); end
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), 16'h0003, 16'h0);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);
-    if (d[0] !== 1'b1) begin n_fail++; $display("[WD-04] FAIL LED after bite = 0x%04h (expected its reset value 1)", d); end
+    if (d[0] !== 1'b0) begin n_fail++; $display("[WD-04] FAIL LED after bite = 0x%04h (expected its reset value 0)", d); end
     else begin n_pass++; $display("[WD-04] PASS LED back at its reset value"); end
     tb_top.u_ft600q.send_command_frame(CMD_MAGIC, flags_rd(), 16'h0053, 16'h0);
     tb_top.u_ft600q.wait_response_frame_typed(m, f, a, d);

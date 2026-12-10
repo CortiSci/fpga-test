@@ -3,7 +3,7 @@ module tb_asic_routing;
     reg clk=0,rst=0,sclk=0,ss=0,mosi=0;
     reg drdy=1,asic_reply=1;
     tri1 scl,sda;
-    wire miso,aclk,am,cs0,cs1,test_sig,ro_rstn;
+    wire miso,aclk,am,cs0,cs1,test_sig,ro_rstn,led;
     wire [15:0] sd; // no ASIC driver: high impedance unless the pin test drives it
     wire [19:0] asic_pins={cs1,cs0,aclk,am,sd};
     integer passes=0,edges=0;
@@ -15,7 +15,7 @@ module tb_asic_routing;
         .SPI_RO_SS0_B(cs0),.SPI_RO_SS1_B(cs1),
         .FPGA_SPI_MOSI(mosi),.FPGA_SPI_MISO(miso),.FPGA_SPI_SCLK(sclk),.FPGA_SPI_SS(ss),
         .MCLK_EN(),.TEST_SIG(test_sig),.REC_TEST_AMP_SHDN(),.MCLK_20_48M(clk),.DEVRST_N(rst),
-        .SDA_CurrentSense_ADC(sda),.SCL_CurrentSense_ADC(scl),.DRDY_CurrentSense_ADC(drdy),.LEDn_0());
+        .SDA_CurrentSense_ADC(sda),.SCL_CurrentSense_ADC(scl),.DRDY_CurrentSense_ADC(drdy),.LEDn_0(led));
     always @(posedge aclk) begin captured={captured[22:0],am};edges++;end
     always @(negedge sclk) if(rst && !dut.core.watchdog_fault &&
         dut.core.local_pending && !dut.core.capture_sync[2] && |dut.core.acquisition_mode)
@@ -35,7 +35,10 @@ module tb_asic_routing;
         #20;ss=0;#10;byte_xfer('h30);byte_xfer(selector);byte_xfer(data);#10;ss=1;#2000;
     endtask
     initial begin
-        rst=1;#1;rst=0;#10;ss=1;#100;rst=1;
+        rst=1;#1;rst=0;#10;ss=1;#100;
+        check(led===1'b0,"LED dark during reset");
+        rst=1;#1000;
+        check(led===1'b0,"LED dark at startup, before any command");
         #20;ss=0;byte_xfer('h0a);byte_xfer(0);byte_xfer('h95);byte_xfer('hac);byte_xfer('h31);ss=1;
         cmd(2,1);
         check(dut.core.local_pending && !dut.core.telem_active,"stream start held while ASIC configuration pending");
@@ -133,8 +136,8 @@ module tb_asic_routing;
         end
         // Both directions of every control and manual telemetry mode.
         cmd(1,31);#1000;
-        check(dut.core.ctrl_reg==31 && !dut.core.REC_TEST_AMP_SHDN,"all output control bits reach pads");
-        cmd(1,0);#1000;check(dut.core.REC_TEST_AMP_SHDN,"disabled amplifier asserts shutdown");
+        check(dut.core.ctrl_reg==31 && !dut.core.REC_TEST_AMP_SHDN && led,"all output control bits reach pads");
+        cmd(1,0);#1000;check(dut.core.REC_TEST_AMP_SHDN && !led,"disabled amplifier asserts shutdown and the LED goes dark");
         cmd(2,2);check(dut.core.telem_mode==2 && dut.core.telem_active,"manual even impedance mode");
         cmd(2,3);check(dut.core.telem_mode==3 && dut.core.telem_active,"manual odd impedance mode");
         cmd(2,0);check(!dut.core.telem_active,"manual impedance stops");
