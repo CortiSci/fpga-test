@@ -55,7 +55,7 @@ module tb_usb_packetization;
     generate for(i=0;i<4;i=i+1) begin: link
         wire ss,mosi,pre,release_frame,reset_epoch;
         tail_asic_transaction commands(
-            .clk(clk),.rst_n(rst_n),.fault(1'b0),.blocked(1'b1),
+            .clk(clk),.rst_n(rst_n),.blocked(1'b1),
             .sclk(~clk),.ss_n(ss),.mosi(mosi),.asic_miso(1'b0),
             .release_frame(release_frame),.reset_epoch(reset_epoch));
         reg miso=0;
@@ -63,7 +63,7 @@ module tb_usb_packetization;
             asic_pull_tx tail(.ro1_clk(roclk),.rst_n(rst_n),.ro1_sd((source_data ^ (16'h4000*i))),
                 .ro1_frame(source_frame),.sclk(~clk),.telem_en(1'b1),.imp_en(1'b0),
                 .lane_sel(1'b0),.mosi(mosi),.ss_n(ss),.stream_miso_pre(pre),
-                .word_toggle(),.release_frame(release_frame),.reset_epoch(reset_epoch));
+                .release_frame(release_frame),.reset_epoch(reset_epoch));
             always @(negedge clk) miso<=pre;
         end
         spi_ch_pull rx(.sclk(clk),.rst_n(rst_n),.miso_in(miso),.run(run_mask[i]),

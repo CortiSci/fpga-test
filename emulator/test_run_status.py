@@ -13,7 +13,7 @@ def main():
    try:
     assert c.wait_for_pipe(10);c.connect();h=dx.Host(c,5,lambda *_:None);c.write_reg(0x60,31,5);c.write_reg(2,15,5)
     for leg in range(4):
-     h.spi_xact(leg,2,[9,0xa5],False);h.spi_xact(leg,2,[1,0x11],False)
+     h.spi_xact(leg,2,[1,0x11],False)
      h.spi_xact(leg,2,[6,1],False);h.spi_xact(leg,2,[2,1],False)
     c.write_reg(0x140,15,5);assert c.read_reg(0x5f,5)&0x8000;checks+=1
     c.write_reg(0x140,0,5)

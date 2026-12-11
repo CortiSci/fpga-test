@@ -1,8 +1,8 @@
 `timescale 1ns/1ps
-// Production transaction parameters; 20.48 MHz. Injected faults verify the
+// Production transaction parameters; 20.48 MHz. Injected stops and resets verify the
 // safety boundary, not watchdog elapsed time (covered by its deadline bench).
 module tb_impedance_sequence;
-    reg clk=0,sclk=0,rst=0,ss=1,mosi=0,fault=0,blocked=0;
+    reg clk=0,sclk=0,rst=0,ss=1,mosi=0,blocked=0;
     always #24.4140625 clk=~clk;
     wire pending,response,aclk,am,capture;
     wire [1:0] cs,mode;
@@ -11,7 +11,7 @@ module tb_impedance_sequence;
     reg allow_partial=0;
     always @(posedge clk) if(capture) capture_cycles++;
     tail_asic_transaction dut(
-        .clk(clk),.rst_n(rst),.fault(fault),.blocked(blocked),
+        .clk(clk),.rst_n(rst),.blocked(blocked),
         .sclk(sclk),.ss_n(ss),.mosi(mosi),.asic_miso(1'b0),
         .pending(pending),.response(response),.asic_sclk(aclk),.asic_mosi(am),.asic_ss_n(cs),
         .capture_active(capture),.capture_mode(mode),.current_status(8'b0),.current_result(8'b0));
@@ -46,7 +46,7 @@ module tb_impedance_sequence;
         byte_xfer(dwell[15:8],ignored);byte_xfer(dwell[7:0],ignored);ss=1;#20;
     endtask
     task reset;
-        allow_partial=1;rst=0;#100;rst=1;#100;fault=0;
+        allow_partial=1;rst=0;#100;rst=1;#100;
         writes=0;capture_cycles=0;allow_partial=0;
     endtask
     task finish_request;
@@ -82,8 +82,8 @@ module tb_impedance_sequence;
         reset();submit(0,2,16);wait(capture);#1;
         check(dut.dwell_ms==16,"dwell high byte-independent boundary retained");
         command(2,0);finish_request();check(status[3] && !capture,"16 ms dwell interrupted safely");
-        // Stop, reset and safety fault at every phase; no illegal-state forcing.
-        for(integer kind=0;kind<3;kind++) for(integer phase=1;phase<=5;phase++) begin
+        // Stop and reset at every phase; no illegal-state forcing.
+        for(integer kind=0;kind<2;kind++) for(integer phase=1;phase<=5;phase++) begin
             integer before_cleanup,after_abort;
             reset();submit(3,3,5);
             wait(dut.phase==phase);
@@ -97,20 +97,14 @@ module tb_impedance_sequence;
                 check(status[3] && !status[0] && !capture && writes-before_cleanup==68,
                       "stop clears all injection positions before completion");
             end else begin
-                if(kind==1) rst=0; else fault=1;
-                #1;check(cs==3 && !aclk && !am && !capture,"reset/fault immediately parks ASIC pins");
+                rst=0;
+                #1;check(cs==3 && !aclk && !am && !capture,"reset immediately parks ASIC pins");
                 read(0,status);
-                if(kind==2) begin
-                    check(status[3] && !status[0],"fault status suppresses pending completion");
-                    command(1,31);command(6,1);command(2,1);
-                    check(dut.controls==0 && !dut.self_test && dut.telemetry==0,"fault blocks output controls");
-                    submit(3,3,1);read(0,status);check(status[2],"fault rejects new measurement");
-                end
-                rst=1;fault=0;
+                rst=1;
             end
             after_abort=writes;
             for(integer i=1;i<4;i++) begin read(8'(i),status);check(status==0,"abandoned echo unavailable");end
-            #100000;check(writes==after_abort && cs==3 && !capture,"clearing fault/reset never replays abandoned request");
+            #100000;check(writes==after_abort && cs==3 && !capture,"releasing reset never replays abandoned request");
             allow_partial=0;
             submit(0,2,1);wait(capture);wait(!capture);finish_request();
             check(status==2,"explicit new measurement recovers after every interruption");

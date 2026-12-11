@@ -339,8 +339,6 @@ class Host:
         info = {"ping": []}
         for ch in range(4):
             info["ping"].append(self.tail_ping(ch))
-            if self.spi_xact(ch, 3, [8, 0, 0], True)[2] & 1:
-                self.spi_xact(ch, 2, [9, 0xa5], False)
             self.spi_xact(ch, 2, [TAIL_CTRL, CTRL_RUN], False)
             self.spi_xact(ch, 2, [TAIL_TELEM_EN, telem_mode], False)
         self.p.write_reg(REG_ACQ_ALL_RUN, 0x000F, self.t, self.stray)
@@ -354,9 +352,6 @@ class Host:
 
     # ---- the impedance sweep's ASIC writes (CannedFunctions::asicPassthroughWrite) ----
     def asic_write(self, ch: int, cs_pass_op: int, word: list[int]) -> None:
-        if self.spi_xact(ch, 3, [8, 0, 0], True)[2] & 1:
-            self.spi_xact(ch, 2, [9, 0xa5], False)
-            self.spi_xact(ch, 2, [TAIL_CTRL, CTRL_RUN], False)
         self.spi_xact(ch, 2, [TAIL_TELEM_EN, 0], False)
         self.spi_xact(ch, 5, [0x0a, cs_pass_op - 3] + word, False)
         for _ in range(100):

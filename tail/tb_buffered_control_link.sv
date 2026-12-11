@@ -1,20 +1,17 @@
 `timescale 1ns/1ps
 module tb_buffered_control_link;
     reg clk=0,rst=0,sclk=0,ss=0,mosi=0;
-    wire miso,ct,pet,clear,fault,ro,led,test_sig,shdn,mclk;
+    wire miso,ct,ro,led,test_sig,shdn,mclk;
     wire [4:0] controls;
     integer passes=0;
     always #24.437927664 clk=~clk;
-    localparam MODE=2;
     tail_asic_transaction #(.BUILD_HASH(32'hc0de1234)) spi (
-        .clk(clk),.rst_n(rst),.fault(fault),.blocked(1'b0),.sclk(sclk),.ss_n(ss),.mosi(mosi),
-        .current_status(8'b0),.current_result(8'b0),.asic_miso(1'b0),.response(miso),.controls(controls),.control_toggle(ct),
-        .command_toggle(pet),.clear_toggle(clear));
+        .clk(clk),.rst_n(rst),.blocked(1'b0),.sclk(sclk),.ss_n(ss),.mosi(mosi),
+        .current_status(8'b0),.current_result(8'b0),.asic_miso(1'b0),.response(miso),.controls(controls),.control_toggle(ct));
     tail_control_bridge bridge (
         .clk(clk),.rst_n(rst),.spi_controls(controls),.control_toggle(ct),
-        .command_toggle(pet),.word_toggle(1'b0),.clear_toggle(clear),
         .ro_rst_n(ro),.led(led),.test_enable(test_sig),.amp_shdn(shdn),
-        .mclk_enable(mclk),.watchdog_fault(fault)
+        .mclk_enable(mclk)
     );
     task check(input bit ok,input string name);
         if(!ok) $fatal(1,"FAIL: %s",name); passes++;
@@ -32,18 +29,20 @@ module tb_buffered_control_link;
         repeat(5) @(negedge clk);
     endtask
     initial begin
-        rst=1;#1;rst=0;#1;ss=1;#10; repeat(3) @(negedge clk);rst=1;
+        rst=1;#1;rst=0;#1;ss=1;#10; repeat(3) @(negedge clk);
+        check(!ro && !mclk && !test_sig && shdn && !led,"reset state");
+        rst=1;
         command(7,0);check(response==8'hc0,"build identifier readable over the control link");
         command(1,8'h1f);check(ro && mclk && test_sig && !shdn && led,"atomic control write");
         command(1,8'h15);check(ro && mclk && test_sig && shdn && !led,"test enabled without amplifier");
         command(1,8'h19);check(ro && mclk && !test_sig && !shdn,"amplifier enabled without test");
+        // Longer than the removed 819 ms timeout: nothing changes without a command.
         repeat(16777236) @(negedge clk);
-        check(fault && !ro && !mclk && !test_sig && shdn && !led,"SPI clock loss reaches safe state");
-        command(8,0);check(response==1,"sticky watchdog status readable");
-        command(1,8'h1f);check(fault && !ro,"control write cannot bypass fault");
-        command(9,8'h00);check(fault,"invalid clear key rejected");
-        command(9,8'ha5);check(!fault && !ro && !mclk && shdn,"clear does not restart outputs");
-        command(1,8'h19);check(ro && mclk && !shdn,"separate explicit write recovers");
+        check(ro && mclk && !test_sig && !shdn && !led,"controls hold with no SPI clock");
+        command(8,0);check(response==0,"removed status opcode answers zero");
+        command(9,8'ha5);check(ro && mclk && !shdn,"removed clear opcode changes nothing");
+        command(1,8'h00);check(!ro && !mclk && !test_sig && shdn && !led,"host returns the controls to the reset state");
+        rst=0;#1;rst=1;
         $display("RESULTS: %0d passed, 0 failed",passes);
         $display("STATUS: PASS");$finish;
     end

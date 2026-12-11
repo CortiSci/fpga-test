@@ -9,7 +9,7 @@ module tb_current_sense;
     wire [7:0] data,status,result;
     integer passes=0,wb_transactions=0;
     tail_asic_transaction #(.BUILD_HASH(32'h1a2b3c4d),.BUILD_DIRTY(1'b1)) decoder(
-        .clk(1'b0),.rst_n(rst),.fault(1'b0),.blocked(1'b0),
+        .clk(1'b0),.rst_n(rst),.blocked(1'b0),
         .sclk(sclk),.ss_n(ss),.mosi(mosi),.asic_miso(1'b0),.response(response),
         .current_status(status),.current_result(result),.current_request(request),
         .current_write(write),.current_address(address),.current_data(data));

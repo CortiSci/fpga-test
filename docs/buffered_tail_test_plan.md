@@ -9,7 +9,7 @@ inventory. Board scenarios instantiate the current consolidator and four tail
 cores with complete-bank pull transport. Unit tests isolate public boundaries.
 
 Coverage includes capture ownership/overflow/reset, both impedance parities,
-2500-sweep/s throughput, bad parity/header recovery, source gaps, watchdog and
+2500-sweep/s throughput, bad parity/header recovery, source gaps, controls held through silence,
 clock bootstrap, local ASIC routing/abort, repeated acquisition, delayed links,
 dead/paused legs, USB backpressure/jitter, packetization, CRC and timestamp
 coherency. Bench scoreboards judge payload identity and flags independently.
@@ -29,10 +29,10 @@ clinical safety. Routed timing and identified-image hardware tests are separate.
 `tail_impedance_startup` reproduces the impedance startup failure signature:
 tail PING succeeds, but the global ASIC write `0A 00 50 4E 10` remains pending
 through the host's 250 ms deadline. It removes the external MCLK at the board
-pin while leaving SPI and the independent supervisor running. It checks no
+pin while leaving SPI and the control oscillator running. It checks no
 ASIC write occurs during the outage, completion after clock restoration,
-distinct watchdog-aborted status, and a completed `0C` sequence after recovery.
-The production watchdog period is used; runtime is approximately 19 seconds.
+controls and status unchanged after 825 ms of silence, and a completed `0C`
+sequence afterwards. Runtime is approximately 19 seconds.
 
 Run it with `--targets tail_impedance_startup` from the design runner. It is
 also in the quick suite. Its normal PASS means the expected failure and recovery

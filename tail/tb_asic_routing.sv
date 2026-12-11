@@ -17,7 +17,7 @@ module tb_asic_routing;
         .MCLK_EN(),.TEST_SIG(test_sig),.REC_TEST_AMP_SHDN(),.MCLK_20_48M(clk),.DEVRST_N(rst),
         .SDA_CurrentSense_ADC(sda),.SCL_CurrentSense_ADC(scl),.DRDY_CurrentSense_ADC(drdy),.LEDn_0(led));
     always @(posedge aclk) begin captured={captured[22:0],am};edges++;end
-    always @(negedge sclk) if(rst && !dut.core.watchdog_fault &&
+    always @(negedge sclk) if(rst &&
         dut.core.local_pending && !dut.core.capture_sync[2] && |dut.core.acquisition_mode)
         $fatal(1,"pending work cannot retain manual telemetry outside measurement capture");
     task check(input bit ok,input string why);
@@ -61,15 +61,12 @@ module tb_asic_routing;
         end
         #20;ss=0;byte_xfer('h0a);byte_xfer(0);byte_xfer('h12);byte_xfer('h34);byte_xfer('h56);ss=1;
         cmd('h0b,0);check(rx[2] && !rx[0],"ASIC write rejected while the pin test owns the pins");
-        force dut.core.watchdog_fault=1;#1;
-        check(sd===16'bz && cs0 && cs1 && !ro_rstn && !aclk && !am,"watchdog fault releases the pin test");
-        cmd('h0f,'h80);check(rx==0 && sd===16'bz,"pin test refused while faulted");
-        release dut.core.watchdog_fault;#1;
-        cmd(9,'ha5);#1000;cmd('h0f,'hc0);check(asic_pins===20'hfffff,"pin test restarts after the fault is cleared");
+        cmd('h0f,'hc0);cmd('haa,0);#2000000;
+        check(rx=='h55 && asic_pins===20'hfffff,"pin test holds through other commands and idle time");
         cmd(2,1);check(sd===16'bz && !ro_rstn && dut.core.telem_active,"stream start ends the pin test");
         cmd('h0f,'h80);check(rx==0 && sd===16'bz,"pin test refused while streaming");
-        cmd(2,0);cmd('h0f,'hc0);cmd(9,'ha5);#1000;
-        check(sd===16'bz && cs0 && cs1 && !ro_rstn,"explicit clear ends the pin test");
+        cmd(2,0);cmd('h0f,'hc0);cmd(2,0);
+        check(sd===16'bz && cs0 && cs1 && !ro_rstn,"a stop ends the pin test");
         cmd('h0f,'hc0);cmd('h0f,0);
         check(rx==0 && sd===16'bz && cs0 && cs1 && !ro_rstn,"pin test off returns the pins to normal ownership");
         // Removed relay opcodes must never select or clock the ASIC.
@@ -93,9 +90,11 @@ module tb_asic_routing;
             check(saw_low && saw_high,"TEST_SIG switches both ways at the pad");
         end
         cmd(1,0);#1000;check(!test_sig,"disabled TEST_SIG stays low");
-        cmd(8'h08,0);check(rx==0,"healthy watchdog status");
+        // Removed fault status and clear opcodes answer nothing and change nothing.
+        cmd(1,8'h02);cmd(8'h08,0);check(rx==0,"removed status opcode answers zero");
         cmd(8'h09,8'ha5);#1000;
-        check(dut.core.ctrl_reg==0 && !dut.core.test_en && !dut.core.telem_active,"explicit clear resets controls and epoch without starting");
+        check(dut.core.ctrl_reg==2 && led,"removed clear opcode leaves the controls alone");
+        cmd(1,0);
         // The GSR primitive is modeled: assert the request pulse, not a silicon reset claim.
         ss=0;byte_xfer(5);byte_xfer(0);
         check(dut.core.soft_reset,"reset opcode drives GSR request");
@@ -141,9 +140,8 @@ module tb_asic_routing;
         cmd(2,2);check(dut.core.telem_mode==2 && dut.core.telem_active,"manual even impedance mode");
         cmd(2,3);check(dut.core.telem_mode==3 && dut.core.telem_active,"manual odd impedance mode");
         cmd(2,0);check(!dut.core.telem_active,"manual impedance stops");
-        cmd(9,'ha5);#1000;cmd(9,'ha5);#1000;
         rst=0;#100;rst=1;#1000;
-        check(!dut.core.capture_mode && !dut.core.clear_toggle,"reset clears held capture metadata");
+        check(!dut.core.capture_mode,"reset clears held capture metadata");
         for(integer pattern=0;pattern<2;pattern++) begin
             asic_reply=pattern;
             #20;ss=0;byte_xfer('h0a);byte_xfer(0);byte_xfer('ha5);byte_xfer('h5a);byte_xfer(0);ss=1;

@@ -191,8 +191,7 @@ class Emu:
         self.host.stop()
         self.host.drain(0.4)
         rc = oobc.request(path)
-        # The 400 ms drain exceeds the independent tail watchdog deadline.
-        # Restart through fault-clear/control/telemetry, as a real CPM host must.
+        # Restart through control/telemetry, as a real CPM host must.
         self.host.bringup_and_run(1)
         return rc
 

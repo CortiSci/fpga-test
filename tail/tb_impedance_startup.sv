@@ -61,34 +61,30 @@ module tb_impedance_startup;
 
         @(negedge osc); clock_present=0; edges=0; captured=0;
         submit_global(); began=$time;
-        // Match the host's 250 ms deadline. Polling preserves the independent
-        // supervisor: USB/SPI liveness alone does not prove ASIC-clock liveness.
+        // Match the host's 250 ms deadline: USB/SPI liveness alone does not
+        // prove ASIC-clock liveness.
         while ($time-began < 250_000_000) begin
             #5_000_000; read(8'h0b,0);
             check(rx===1,"ASIC status remains pending throughout the host deadline");
             read(8'haa,0); check(rx===8'h55,"tail still answers PING during ASIC timeout");
         end
-        read(8'h08,0); check(rx===0,"pending timeout is not a local watchdog fault");
         check(edges==0 && cs0 && cs1,"no ASIC clocks or selected chip while MCLK is absent");
-        $display("REPRODUCED: ASIC completion timeout after 250 ms; status=01, PING=55, fault=00");
+        $display("REPRODUCED: ASIC completion timeout after 250 ms; status=01, PING=55");
         if ($test$plusargs("require_completion"))
             $fatal(1,"FAIL: impedance startup did not complete before the host deadline");
 
         @(negedge osc); clock_present=1;
         completed();
-        // Contrast the independent watchdog: its timeout is explicit status 08,
-        // not endless status 01. Use the production deadline, without defparam.
+        // A long silence changes nothing: the clock and ASIC reset stay as written.
         #825_000_000;
-        read(8'h08,0); check(rx===1,"unserviced watchdog is observable separately");
-        read(8'h0b,0); check(rx[3] && !rx[0],"watchdog abort is not reported as pending");
-        check(!enabled && !ro && shdn,"watchdog removes clock and holds safe outputs");
-        read(9,8'ha5); read(1,8'h11);
+        read(8'h0b,0); check(rx===2,"completed status survives a long silence");
+        check(enabled && ro,"clock and ASIC reset hold through a long silence");
         edges=0; captured=0; submit_global(); completed();
-        // Verify that the timed measurement engine is usable after recovery.
+        // Verify that the timed measurement engine is usable afterwards.
         ss=0; #625; byte_xfer(8'h0c); byte_xfer(0); byte_xfer(2);
         byte_xfer(0); byte_xfer(1); end_command();
         #6_000_000; read(8'h0b,0);
-        check(rx===2,"one-millisecond impedance sequence completes after explicit recovery");
+        check(rx===2,"one-millisecond impedance sequence completes after the silence");
         $display("RESULTS: %0d passed, 0 failed",passes);
         $display("STATUS: PASS"); $finish;
     end
