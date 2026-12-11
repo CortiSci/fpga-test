@@ -22,13 +22,13 @@ module tb_pull_link;
         if (srcword==0) srcframe++;
     end
     wire [31:0] drops = tail.capture.sweeps.dropped_sweeps;
-    wire toggle, release_frame, reset_epoch;
+    wire release_frame, reset_epoch;
     tail_asic_transaction commands(
         .clk(tailclk),.rst_n(rst_n),.blocked(1'b1),
         .sclk(tailclk),.ss_n(tailss),.mosi(tailmosi),.asic_miso(1'b0),
         .current_status(8'b0),.current_result(8'b0),.release_frame(release_frame),.reset_epoch(reset_epoch));
     asic_pull_tx tail(roclk,rst_n,data,frame,tailclk,1'b1,1'b0,1'b0,
-                      tailmosi,tailss,pre,toggle,release_frame || early_release,reset_epoch);
+                      tailmosi,tailss,pre,release_frame || early_release,reset_epoch);
     reg injected=0;
     always @(posedge tailclk) begin
         miso_ff<=pre;
